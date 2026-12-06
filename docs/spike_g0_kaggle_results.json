@@ -1,0 +1,464 @@
+{
+  "baseline_0.5b": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "summary": {
+      "episodes": 30,
+      "success_overall": 0.0,
+      "success_by_type": {
+        "pick_and_place": {
+          "n": 5,
+          "success": 0.0
+        },
+        "look_at_obj_in_light": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_heat_then_place_in_recep": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_cool_then_place_in_recep": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_clean_then_place_in_recep": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_two_obj_and_place": {
+          "n": 5,
+          "success": 0.0
+        }
+      },
+      "noop_rate": 0.9175,
+      "parse_failure_rate": 0.45416666666666666,
+      "piped_action_rate": 0.27166666666666667,
+      "steps_total": 1200,
+      "mean_steps": 40.0,
+      "seconds_per_episode_mean": 118.3292726384334,
+      "seconds_per_episode_median": 119.81554849299982,
+      "mean_prompt_tokens_per_episode": 11158.333333333334,
+      "mean_gen_tokens_per_episode": 2222.6,
+      "types_at_or_above_5pct": []
+    },
+    "tokens_per_second_generate": 18.915316487008088,
+    "peak_gb": 0.5062623023986816,
+    "seconds_per_episode": 118.3292726384334,
+    "episodes_per_hour": 30.423579218644825,
+    "max_steps": 40,
+    "batch": 1,
+    "jsonl": "/kaggle/working/spike/baseline/0.5b.jsonl",
+    "scene_in_prompt": true,
+    "stopped_early": false,
+    "note": "tokens/s is generated tokens over time inside generate() this session",
+    "stage_seconds": 3597.1519610881805
+  },
+  "baseline_1.5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "summary": {
+      "episodes": 30,
+      "success_overall": 0.0,
+      "success_by_type": {
+        "pick_and_place": {
+          "n": 5,
+          "success": 0.0
+        },
+        "look_at_obj_in_light": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_heat_then_place_in_recep": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_cool_then_place_in_recep": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_clean_then_place_in_recep": {
+          "n": 5,
+          "success": 0.0
+        },
+        "pick_two_obj_and_place": {
+          "n": 5,
+          "success": 0.0
+        }
+      },
+      "noop_rate": 0.8658333333333333,
+      "parse_failure_rate": 0.0,
+      "piped_action_rate": 0.26166666666666666,
+      "steps_total": 1200,
+      "mean_steps": 40.0,
+      "seconds_per_episode_mean": 89.80659461466658,
+      "seconds_per_episode_median": 88.62789074100056,
+      "mean_prompt_tokens_per_episode": 11044.266666666666,
+      "mean_gen_tokens_per_episode": 1455.4666666666667,
+      "types_at_or_above_5pct": []
+    },
+    "tokens_per_second_generate": 16.353454188927465,
+    "peak_gb": 1.1950464248657227,
+    "seconds_per_episode": 89.80659461466658,
+    "episodes_per_hour": 40.086143066069155,
+    "max_steps": 40,
+    "batch": 1,
+    "jsonl": "/kaggle/working/spike/baseline/1.5b.jsonl",
+    "scene_in_prompt": true,
+    "stopped_early": false,
+    "note": "tokens/s is generated tokens over time inside generate() this session",
+    "stage_seconds": 2741.414587497711
+  },
+  "batch_1.5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "games": 8,
+    "max_steps": 40,
+    "by_batch": {
+      "1": {
+        "ok": true,
+        "episodes": 8,
+        "wall_seconds": 698.7524774730009,
+        "episodes_per_hour": 41.21631182497354,
+        "peak_gb": 1.1938133239746094,
+        "success_overall": 0.0,
+        "mean_steps": 40.0
+      },
+      "4": {
+        "ok": true,
+        "episodes": 8,
+        "wall_seconds": 296.63566047399945,
+        "episodes_per_hour": 97.08879894608748,
+        "peak_gb": 1.4466304779052734,
+        "success_overall": 0.0,
+        "mean_steps": 40.0
+      },
+      "8": {
+        "ok": true,
+        "episodes": 8,
+        "wall_seconds": 202.119617321001,
+        "episodes_per_hour": 142.48987991235214,
+        "peak_gb": 1.874197006225586,
+        "success_overall": 0.0,
+        "mean_steps": 40.0
+      }
+    },
+    "largest_batch_that_fits": 8,
+    "stage_seconds": 1198.5664083957672
+  },
+  "capture_0.5b": {
+    "layers": [
+      12,
+      15,
+      19,
+      21
+    ],
+    "pre_feature_shape": [
+      3584
+    ],
+    "post_feature_shape": null,
+    "cosine_min": 0.9999998211860657,
+    "cosine_mean": 1.0000000198682149,
+    "cosine_per_prompt_layer": [
+      [
+        0.9999998807907104,
+        1.0,
+        1.0,
+        0.9999998807907104
+      ],
+      [
+        1.0000001192092896,
+        1.0,
+        0.9999998211860657,
+        1.0000001192092896
+      ],
+      [
+        1.0,
+        1.0000001192092896,
+        0.9999998807907104,
+        1.0
+      ],
+      [
+        1.0,
+        1.0000001192092896,
+        1.0,
+        1.0000001192092896
+      ],
+      [
+        1.0,
+        0.9999999403953552,
+        1.0,
+        1.0000001192092896
+      ],
+      [
+        1.0000001192092896,
+        1.0000001192092896,
+        1.0,
+        1.0000001192092896
+      ]
+    ],
+    "capture_overhead_pct": -0.5426893678230307,
+    "overhead_budget_pct": 5.0,
+    "within_budget": true,
+    "seconds_with_capture": 30.574686006999855,
+    "seconds_without_capture": 30.74151695100045,
+    "forward_tokens_per_second": 1965.619708325635,
+    "note": "saved features are taken from generate(), not from the second forward",
+    "stage_seconds": 85.16128587722778
+  },
+  "capture_1.5b": {
+    "layers": [
+      14,
+      18,
+      22,
+      25
+    ],
+    "pre_feature_shape": [
+      6144
+    ],
+    "post_feature_shape": [
+      6144
+    ],
+    "cosine_min": 0.9999998807907104,
+    "cosine_mean": 0.9999999925494194,
+    "cosine_per_prompt_layer": [
+      [
+        1.0,
+        1.0,
+        1.0,
+        1.000000238418579
+      ],
+      [
+        1.0000001192092896,
+        0.9999999403953552,
+        1.0,
+        0.9999998807907104
+      ],
+      [
+        0.9999999403953552,
+        0.9999998807907104,
+        1.0,
+        0.9999998807907104
+      ],
+      [
+        1.0,
+        1.0,
+        1.0,
+        0.9999998807907104
+      ],
+      [
+        0.9999998807907104,
+        0.9999999403953552,
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0,
+        1.0000001192092896,
+        1.0000001192092896
+      ]
+    ],
+    "capture_overhead_pct": 0.20076946598513523,
+    "overhead_budget_pct": 5.0,
+    "within_budget": true,
+    "seconds_with_capture": 27.522118288001366,
+    "seconds_without_capture": 27.466972993001036,
+    "forward_tokens_per_second": 1602.2584478106057,
+    "note": "saved features are taken from generate(), not from the second forward",
+    "stage_seconds": 75.04358887672424
+  },
+  "load_0.5b": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "num_hidden_layers": 24,
+    "hidden_size": 896,
+    "layers_kept": [
+      12,
+      15,
+      19,
+      21
+    ],
+    "layers_rule": "int(f * num_hidden_layers) for f in (0.5, 0.65, 0.8, 0.9)",
+    "feature_dim_pre": 3584,
+    "load_seconds": 33.13765701800003,
+    "peak_gb_after_load": 0.43378543853759766,
+    "quantized_nf4": true,
+    "device": "cuda:0",
+    "stage_seconds": 36.134299755096436
+  },
+  "load_1.5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "num_hidden_layers": 28,
+    "hidden_size": 1536,
+    "layers_kept": [
+      14,
+      18,
+      22,
+      25
+    ],
+    "layers_rule": "int(f * num_hidden_layers) for f in (0.5, 0.65, 0.8, 0.9)",
+    "feature_dim_pre": 6144,
+    "load_seconds": 21.263577502999397,
+    "peak_gb_after_load": 1.534271240234375,
+    "quantized_nf4": true,
+    "device": "cuda:0",
+    "stage_seconds": 21.58746099472046
+  },
+  "parse_0.5b": {
+    "greedy_first_step_prompts": 30,
+    "greedy_parse_failures": 28,
+    "greedy_parse_failure_rate": 0.9333333333333333,
+    "greedy_piped_actions": 1,
+    "examples": [
+      {
+        "action": "noop",
+        "text": "Open the drawer 1; open the drawer 2; open the drawer 3; open the drawer 4; open the drawer 5; open the drawer 6; open the drawer 7; open the drawer 8; open the drawer 9; open the drawer 10; open the drawer"
+      },
+      {
+        "action": "noop",
+        "text": "Open the coffeetable 1.\nTake the watch out of the coffeetable 1.\nGo to countertop 1.\nHeat the watch with the microwave 1.\nPut the watch on the countertop 1."
+      },
+      {
+        "action": "noop",
+        "text": "Open sofa 1.\nTake newspaper 1 from/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on/on"
+      },
+      {
+        "action": "noop",
+        "text": "Open the coffeetable 1.\nTake the book 1 from the coffeetable 1.\nGo to countertop 1.\nHeat the book 1 with the microwave 1.\nPut the book 1 on the countertop 1."
+      },
+      {
+        "action": "noop",
+        "text": "I have successfully placed a credit card on the shelf at shelf 1.\nOpen shelf 1 | open shelf 2 | open shelf 3 | open shelf 4 | open shelf 5 | open shelf 6 | open shelf 7 | open shelf 8 | open shelf 9 | open shelf 1"
+      },
+      {
+        "action": "noop",
+        "text": "Open the drawer 1."
+      }
+    ],
+    "stage_seconds": 64.6395652294159
+  },
+  "parse_1.5b": {
+    "greedy_first_step_prompts": 30,
+    "greedy_parse_failures": 0,
+    "greedy_parse_failure_rate": 0.0,
+    "greedy_piped_actions": 29,
+    "examples": [
+      {
+        "action": "go to bed 1",
+        "text": "Thought: The bed is where I need to place the laptop.\nAction: go to bed 1 | put laptop 1 on bed 1"
+      },
+      {
+        "action": "go to coffeetable 1",
+        "text": "Thought: The current location is a living room where I can easily access the coffeetable.\nAction: go to coffeetable 1 | place watch on top of the coffeetable 1"
+      },
+      {
+        "action": "go to shelf 1",
+        "text": "Thought: The newspaper is likely stored somewhere in the shelves or drawers.\nAction: go to shelf 1 | open shelf 1 | search for newspaper 1 | find newspaper 1 | bring newspaper 1 to sofa 1 | place newspaper 1 on sofa 1"
+      },
+      {
+        "action": "go to coffeetable 1",
+        "text": "Thought: The book is likely on the coffeetable or another nearby surface.\nAction: go to coffeetable 1 | pick up book 1 from coffeetable 1"
+      },
+      {
+        "action": "go to shelf 1",
+        "text": "Thought: The credit card is likely on a shelf or drawer.\nAction: go to shelf 1 | pick up credit card 1 from shelf 1"
+      },
+      {
+        "action": "go to sidetable 1",
+        "text": "Thought: The most likely place to find a pillow is on the side table.\nAction: go to sidetable 1 | examine sidetable 1"
+      }
+    ],
+    "stage_seconds": 68.68167018890381
+  },
+  "project": {
+    "0.5b": {
+      "batch_kept": 1,
+      "seconds_per_episode_effective": 118.3292726384334,
+      "rows_seconds": {
+        "day_150_episodes": 17749.39089576501,
+        "dreams_150_continuations": 17749.39089576501,
+        "skill_ab_16_episodes": 1893.2683622149343,
+        "qlora_night_1500": null,
+        "qlora_night_800": null,
+        "probe_refresh": 851.5126262270452,
+        "canary_100_games": 11832.92726384334
+      },
+      "total_hours_with_qlora_1500": 13.910136123282037,
+      "total_hours_with_qlora_800": 13.910136123282037,
+      "qlora_measured_for_this_model": false,
+      "fits_3h_worst_case": null,
+      "notes": "skill A/B = 2 arms x ab_games 8; probe refresh = 150 x mean prompt tokens per episode / measured forward tokens/s"
+    },
+    "1.5b": {
+      "batch_kept": 8,
+      "seconds_per_episode_effective": 25.264952165125123,
+      "rows_seconds": {
+        "day_150_episodes": 3789.7428247687685,
+        "dreams_150_continuations": 3789.7428247687685,
+        "skill_ab_16_episodes": 404.239234642002,
+        "qlora_night_1500": 7539.3787379998685,
+        "qlora_night_800": 4021.00199359993,
+        "probe_refresh": 1033.940562000908,
+        "canary_100_games": 2526.4952165125123
+      },
+      "total_hours_with_qlora_1500": 5.300983166859118,
+      "total_hours_with_qlora_800": 4.323656293414691,
+      "qlora_measured_for_this_model": true,
+      "fits_3h_worst_case": false,
+      "notes": "skill A/B = 2 arms x ab_games 8; probe refresh = 150 x mean prompt tokens per episode / measured forward tokens/s"
+    }
+  },
+  "qlora_1.5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "seq_len": 1536,
+    "examples": 200,
+    "epochs": 1,
+    "micro_batch": 1,
+    "trainable_params": 18464768,
+    "peak_gb": 6.4243950843811035,
+    "gpu_total_gb": 14.56219482421875,
+    "headroom_gb": 8.137799739837646,
+    "seconds_per_step_median": 2.513126245999956,
+    "seconds_per_step_mean": 2.515355723720794,
+    "loss_first": 13.223427772521973,
+    "loss_last": 11.936444282531738,
+    "all_losses_finite": true,
+    "adapter_dir": "/kaggle/working/spike/adapter_qlora_smoke",
+    "night_extrapolation": {
+      "800": {
+        "examples": 800,
+        "epochs": 2,
+        "steps": 1600,
+        "seconds": 4021.00199359993,
+        "hours": 1.1169449982222028
+      },
+      "1500": {
+        "examples": 1500,
+        "epochs": 2,
+        "steps": 3000,
+        "seconds": 7539.3787379998685,
+        "hours": 2.09427187166663
+      }
+    },
+    "note": "one optimizer step = one 1536-token sequence; real examples are shorter",
+    "stage_seconds": 507.44212460517883
+  },
+  "reload_1.5b": {
+    "reload_ok": true,
+    "fresh_process": true,
+    "max_abs_diff": 0.051635101437568665,
+    "argmax_match": false,
+    "stage_seconds": 16.579328298568726
+  },
+  "layers_rule_check": {
+    "28": [
+      14,
+      18,
+      22,
+      25
+    ],
+    "24": [
+      12,
+      15,
+      19,
+      21
+    ]
+  }
+}

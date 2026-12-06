@@ -1,6 +1,10 @@
-# Research config from the PRD. Layer indices and thresholds are placeholders
-# until the Phase 0 spike and the Phase 2 sweep. The transformers backend is
-# not runnable in the CPU checkout.
+# Research config after the Phase 0 spike (docs/SPIKE.md). Gate G0 is NO-GO
+# on success rate; these numbers only make the projected cycle ≤ 3 h.
+# The transformers backend is still not wired into the cycle.
+# Timing uses the measured 1.5B batch-8 seconds/episode (25.2649521651 s at
+# 40 steps). max_steps is scaled linearly (every baseline episode hit the
+# 40-step cap), which is an approximation. day_episodes 60 and max_steps 20
+# project to 2.0025 h with qlora_800 and 2.9798 h with qlora_1500.
 condition: full
 cycles: 6
 model:
@@ -12,11 +16,11 @@ model:
 env:
   kind: alfworld
   split: train
-  pool_size: 3553
+  pool_size: 600
   canary_games: 100
   dev_games: 100
-  day_episodes: 150
-  max_steps: 40
+  day_episodes: 60
+  max_steps: 20
   parallel: 8
   loop_window: 5
 gut:
@@ -46,13 +50,13 @@ sleep:
   false_alarm_threshold: 0.45
   dream:
     enabled: true
-    max_continuations: 150
+    max_continuations: 60
     per_pivot: 4
     max_pivots: 2
     temperature: 0.8
     modes: [plain, skill, hint]
-    max_verified: 40
-    max_steps: 25
+    max_verified: 16
+    max_steps: 20
   distill:
     ab_games: 8
     max_skills: 60

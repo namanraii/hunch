@@ -650,30 +650,27 @@ runs/            run directories (gitignored, synced to Drive)
 
 ## 13. Compute and runtime budget
 
-All numbers are **estimates** to be replaced by Phase 0 measurements. Free-tier GPU quotas and availability change, so check current Colab and Kaggle limits and treat both as best effort.
+Replaced by the Phase 0 Kaggle T4 measurements in `docs/SPIKE.md`. Gate G0 is **NO-GO** (replay 100/100; baseline 0/30 on both models; QLoRA 6.424/14.562 GB; measured 150-episode 1.5B cycle 4.32 h with qlora_800 and 5.30 h with qlora_1500). `configs/full.yaml` is the post-spike research config (1.5B, parallel 8, day 60, max_steps 20). The next step is the warm-start SFT plan in the spike report, not a cycle run.
 
-| Stage | Estimate on a T4 | Notes |
+Tesla T4, 14.562 GB, one GPU. Seconds per 1.5B episode at batch 8: 25.265 s (measured at 40 steps). 0.5B was 118.33 s/episode at batch 1.
+
+| Stage | Measured on a T4 | Notes |
 | --- | --- | --- |
-| Day: 150 episodes, 8 in parallel | 35–50 min | Transformers generate, history window of 8 |
-| Gut features (inline) | under 5% extra | same forward pass |
-| Triage | under 2 min | CPU |
-| Dream: up to 150 continuations | 15–25 min | batched rollouts |
-| Distill plus skill A/B tests | 10–20 min | 8 games per candidate |
-| QLoRA, 800 to 1,500 examples, 2 epochs | 20–35 min | gradient checkpointing |
-| Probe refresh | 3–6 min | one teacher-forced pass plus refit |
-| Canary gate, 100 games | 15–25 min | paired against previous version |
-| Test evaluation, about 274 games | 30–45 min | every second night |
-| **One full cycle** | **about 2 to 3 h** |  |
+| Day: 150 episodes, 8 in parallel | 3,789.74 s (63.2 min) | 1.5B, 40-step episodes; every episode hit the cap |
+| Gut features (inline) | 0.20% extra at 1.5B | 0.5B measured −0.54% (noise); budget 5% |
+| Dream: 150 continuations | 3,789.74 s (63.2 min) | same per-episode cost as the day |
+| Skill A/B, 16 episodes | 404.24 s (6.7 min) | 2 arms × 8 games |
+| QLoRA, 800 examples, 2 epochs | 4,021.00 s (1.117 h) | median 2.513 s/step at 1,536 tokens; real examples will be shorter |
+| QLoRA, 1,500 examples, 2 epochs | 7,539.38 s (2.094 h) | same step time |
+| Probe refresh | 1,033.94 s (17.2 min) | 150 × 11,044.27 prompt tokens / 1,602.26 forward tokens/s |
+| Canary, 100 games | 2,526.50 s (42.1 min) | 100 × 25.265 s |
+| **One full cycle (150-ep, qlora_800 / qlora_1500)** | **4.324 h / 5.301 h** | does not fit in 3 h |
+| **`configs/full.yaml` cycle (60-ep, 20-step approx., qlora_800 / qlora_1500)** | **2.003 h / 2.980 h** | linear 20/40 scale of the 40-step timing; both ≤ 3 h |
+| 0.5B cycle at batch 1, 150 episodes | 13.910 h | no QLoRA measured for 0.5B |
 
-**Experiment matrix, rough GPU-hours** (6 nights per sleeping run, about 14 h each): C3 and C5 with 3 seeds each is 84 h; C1 and C4 with 1 seed each is 28 h; ablations A1 to A4 with 1 seed each is 56 h; evaluation-only runs (C0, C2, A0) add about 8 h. The total is near 175 GPU-hours.
+0.5B first-step parse failures were 28/30 on the T4 (NF4) versus 1/6 on the earlier CPU fp32 dry run. 1.5B first-step parse failures were 0/30, but 29/30 actions were piped template copies, and success was still 0/30.
 
-**Plan for about 150 GPU-hours and keep the lite matrix ready:**
-
-- Cut to 5 nights and 100 episodes per day (about 35% cheaper).
-- Evaluate on the test splits every second night and at the end only.
-- Run ablations on the 0.5B model (roughly 3x cheaper) and say so in the paper.
-- Use two seeds for C3 and C5 first; add the third only if time remains.
-- Run two lanes (Colab and Kaggle), schedule long jobs overnight, and checkpoint every stage.
+The 6-night experiment-matrix GPU-hour estimate in the draft plan assumed a 2–3 h cycle at 150 episodes. Recompute it after the warm-start adapter is measured; do not treat the old 175 GPU-hour figure as current.
 
 ## 14. Risk register
 

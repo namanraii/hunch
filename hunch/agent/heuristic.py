@@ -6,13 +6,17 @@ This is not the research model. It exists so the wake/sleep machinery can run on
 
 from __future__ import annotations
 
+import importlib
 import random
 import re
-from dataclasses import dataclass
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
-from hunch.agent.prompts import render_prompt
+from hunch.agent.prompts import REFLECT_INSTRUCTION, render_prompt
 from hunch.envs.household import (
     OPENABLE,
     PREP_PLACE,
@@ -290,12 +294,360 @@ def token_count_prompt(prompt: str) -> int:
     return len(prompt.split())
 
 
-class TransformersPolicy:
-    """The GPU policy. Construction fails until the Phase 0 spike lands."""
+# --------------------------------------------------------------------------------------------
+# GPU policy. torch / transformers / bitsandbytes are imported lazily so the CPU checkout and
+# CI never need them. Hidden states come from the same `generate` call as the action.
+# --------------------------------------------------------------------------------------------
 
-    def __init__(self, model_name: str) -> None:
-        raise RuntimeError(
-            f"TransformersPolicy for {model_name} is not available in the CPU pipeline. "
-            "Hidden states must come from the same forward pass as generation, so this "
-            "class stays unwired until Qwen can be loaded on a T4."
+DUMMY_ACTION = "noop"
+LAYER_FRACTIONS = (0.5, 0.65, 0.8, 0.9)
+_ACTION_LINE = re.compile(r"^\s*\**\s*action\s*\**\s*:\s*(?P<action>.*)$", re.IGNORECASE)
+_THOUGHT_LINE = re.compile(r"^\s*\**\s*thought\s*\**\s*:\s*(?P<thought>.*)$", re.IGNORECASE)
+
+
+def gut_layers(num_hidden_layers: int) -> list[int]:
+    """Layers spread over 50-90% of depth. 28 layers -> [14, 18, 22, 25]; 24 -> [12, 15, 19, 21].
+
+    Index i means the output of decoder block i, which is `hidden_states[i]` in transformers
+    (index 0 is the embedding output).
+    """
+    if num_hidden_layers < 2:
+        raise ValueError("need at least two layers")
+    layers = sorted({max(1, int(frac * num_hidden_layers)) for frac in LAYER_FRACTIONS})
+    return [min(layer, num_hidden_layers) for layer in layers]
+
+
+@dataclass(frozen=True)
+class Parsed:
+    thought: str
+    action: str
+    ok: bool
+    action_span: tuple[int, int] | None  # char span of the action inside the generated text
+    piped: bool = False  # the model copied the template's "a | b | c" example list
+
+
+def parse_reply(text: str) -> Parsed:
+    """Read `Thought:` and `Action:`. A missing or empty action is a parse failure."""
+    thought = ""
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        stripped = line.rstrip("\r\n")
+        tmatch = _THOUGHT_LINE.match(stripped)
+        if tmatch and not thought:
+            thought = tmatch.group("thought").strip()
+        amatch = _ACTION_LINE.match(stripped)
+        if amatch:
+            raw = amatch.group("action")
+            cleaned = raw.strip().strip("`\"'* ").rstrip(".").strip()
+            piped = " | " in cleaned
+            if piped:
+                # The template lists example commands joined by " | ". Keep the first one.
+                cleaned = cleaned.split(" | ", 1)[0].strip().rstrip(".").strip()
+            if cleaned:
+                start = offset + amatch.start("action") + max(raw.find(cleaned), 0)
+                return Parsed(thought, cleaned, True, (start, start + len(cleaned)), piped)
+        offset += len(line)
+    return Parsed(thought, DUMMY_ACTION, False, None)
+
+
+def load_model(
+    name: str, quantize: bool = True, device_map: str | None = "auto", dtype: str = "float16"
+) -> tuple[Any, Any]:
+    """NF4 + double quant + fp16 compute on GPU. `quantize=False` is the CPU dry-run path."""
+    torch = importlib.import_module("torch")
+    transformers = importlib.import_module("transformers")
+    tokenizer = transformers.AutoTokenizer.from_pretrained(name)
+    tokenizer.padding_side = "left"
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    kwargs: dict[str, Any] = {}
+    if quantize:
+        kwargs["quantization_config"] = transformers.BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,
         )
+        kwargs["device_map"] = device_map
+    else:
+        major = int(str(transformers.__version__).split(".")[0])
+        kwargs["dtype" if major >= 5 else "torch_dtype"] = getattr(torch, dtype)
+    model = transformers.AutoModelForCausalLM.from_pretrained(name, **kwargs)
+    model.eval()
+    return model, tokenizer
+
+
+@dataclass
+class PolicyStats:
+    calls: int = 0
+    parse_failures: int = 0
+    piped_actions: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    generate_seconds: float = 0.0
+    extra: dict[str, float] = field(default_factory=dict)
+
+
+class TransformersPolicy:
+    """Qwen policy. `act` returns pre-action features from the generate call itself.
+
+    Pre-action: last prompt token at `layers`, concatenated. Post-action: the mean of the
+    same layers over the generated action tokens, from the same call (`last_post`).
+    Construction loads the model unless `model` and `tokenizer` are passed in.
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        *,
+        model: Any = None,
+        tokenizer: Any = None,
+        layers: Sequence[int] | None = None,
+        max_new_tokens: int = 64,
+        temperature: float = 0.7,
+        greedy: bool = False,
+        quantize: bool = True,
+        seed: int = 0,
+        scene_in_prompt: bool = True,
+    ) -> None:
+        self.model_name = model_name
+        # The hashed template shows task, skills and history only, so the starting room is
+        # absent at step 0. `scene_in_prompt` appends the current scene after the rendered
+        # template (TEMPLATE and TEMPLATE_HASH stay untouched). On by default for the spike.
+        self.scene_in_prompt = scene_in_prompt
+        if model is None or tokenizer is None:
+            model, tokenizer = load_model(model_name, quantize=quantize)
+        self.model = model
+        self.tokenizer = tokenizer
+        self._torch = importlib.import_module("torch")
+        n_layers = int(self.model.config.num_hidden_layers)
+        self.num_hidden_layers = n_layers
+        self.hidden_size = int(self.model.config.hidden_size)
+        self.layers = list(layers) if layers is not None else gut_layers(n_layers)
+        if max(self.layers) > n_layers:
+            raise ValueError(f"layers {self.layers} exceed depth {n_layers}")
+        self.max_new_tokens = max_new_tokens
+        self.temperature = temperature
+        self.greedy = greedy
+        self.seed = seed
+        self.stats = PolicyStats()
+        self.last_post: np.ndarray | None = None
+        self.last_parse_ok = True
+        self.last_text = ""
+        self.last_parse_flags: list[bool] = []
+        self.last_texts: list[str] = []
+        self.last_piped_flags: list[bool] = []
+        self._post_cache: dict[tuple[str, str], np.ndarray] = {}
+
+    # -- helpers ---------------------------------------------------------------------------
+    @property
+    def feature_dim(self) -> int:
+        return self.hidden_size * len(self.layers)
+
+    def _device(self) -> Any:
+        return next(self.model.parameters()).device
+
+    def prompt_for(self, ctx: Context) -> str:
+        text = render_prompt(ctx)
+        if self.scene_in_prompt:
+            text += f"Current observation:\n{ctx.world_observation()}\n"
+        return text
+
+    def chat_text(self, prompt: str) -> str:
+        messages = [{"role": "user", "content": prompt}]
+        text: str = self.tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True
+        )
+        return text
+
+    def _encode(self, prompts: list[str]) -> Any:
+        texts = [self.chat_text(prompt) for prompt in prompts]
+        batch = self.tokenizer(texts, return_tensors="pt", padding=True)
+        return batch.to(self._device())
+
+    def generate(
+        self,
+        prompts: list[str],
+        *,
+        greedy: bool | None = None,
+        temperature: float | None = None,
+        max_new_tokens: int | None = None,
+        capture: bool = True,
+    ) -> tuple[Any, Any]:
+        torch = self._torch
+        inputs = self._encode(prompts)
+        use_greedy = self.greedy if greedy is None else greedy
+        kwargs: dict[str, Any] = {
+            "max_new_tokens": max_new_tokens or self.max_new_tokens,
+            "return_dict_in_generate": True,
+            "output_hidden_states": capture,
+            "output_scores": True,
+            "pad_token_id": self.tokenizer.pad_token_id,
+        }
+        if use_greedy:
+            kwargs.update(do_sample=False, temperature=None, top_p=None, top_k=None)
+        else:
+            kwargs.update(do_sample=True, temperature=temperature or self.temperature)
+        start = time.perf_counter()
+        with torch.no_grad():
+            out = self.model.generate(**inputs, **kwargs)
+        self.stats.generate_seconds += time.perf_counter() - start
+        return inputs, out
+
+    def _features(
+        self, inputs: Any, out: Any, row: int, gen_ids: list[int], span: tuple[int, int] | None
+    ) -> tuple[np.ndarray, np.ndarray | None]:
+        torch = self._torch
+        prompt_step = out.hidden_states[0]
+        pre = torch.cat([prompt_step[layer][row, -1, :] for layer in self.layers], dim=-1)
+        pre_np = pre.float().cpu().numpy()
+        token_index = self._action_tokens(gen_ids, span)
+        # hidden_states[t] (t >= 1) holds the state of generated token t-1. The final
+        # generated token is never fed back, so it has no state in this call.
+        usable = [index for index in token_index if index + 1 < len(out.hidden_states)]
+        if not usable:
+            return pre_np, None
+        rows = []
+        for index in usable:
+            step = out.hidden_states[index + 1]
+            rows.append(torch.cat([step[layer][row, -1, :] for layer in self.layers], dim=-1))
+        post = torch.stack(rows).float().mean(dim=0).cpu().numpy()
+        return pre_np, post
+
+    def _action_tokens(self, gen_ids: list[int], span: tuple[int, int] | None) -> list[int]:
+        if span is None:
+            return []
+        start, end = span
+        picked: list[int] = []
+        prev = 0
+        for index in range(len(gen_ids)):
+            text = self.tokenizer.decode(gen_ids[: index + 1], skip_special_tokens=True)
+            cur = len(text)
+            if cur > prev and prev < end and cur > start:
+                picked.append(index)
+            prev = cur
+            if cur >= end:
+                break
+        return picked
+
+    def _gen_ids(self, out: Any, prompt_len: int, row: int) -> list[int]:
+        ids: list[int] = out.sequences[row, prompt_len:].tolist()
+        stop = {self.tokenizer.eos_token_id, self.tokenizer.pad_token_id}
+        stop.update(getattr(self.model.generation_config, "eos_token_id", None) or [])
+        trimmed: list[int] = []
+        for token in ids:
+            trimmed.append(token)
+            if token in stop:
+                break
+        return trimmed
+
+    def _logprobs(self, out: Any, row: int, gen_ids: list[int]) -> list[float]:
+        torch = self._torch
+        values: list[float] = []
+        for step, token in enumerate(gen_ids):
+            if step >= len(out.scores):
+                break
+            logp = torch.log_softmax(out.scores[step][row].float(), dim=-1)[token]
+            values.append(float(logp))
+        return values
+
+    # -- Policy protocol ------------------------------------------------------------------
+    def set_episode(self, seed: int) -> None:
+        self.seed = seed
+        self._torch.manual_seed(seed)
+        self._post_cache.clear()
+
+    def act_batch(
+        self,
+        ctxs: Sequence[Context],
+        want_hidden: bool = True,
+        greedy: bool | None = None,
+        temperature: float | None = None,
+    ) -> list[ActResult]:
+        prompts = [self.prompt_for(ctx) for ctx in ctxs]
+        inputs, out = self.generate(
+            prompts, greedy=greedy, temperature=temperature, capture=want_hidden
+        )
+        prompt_len = int(inputs["input_ids"].shape[1])
+        attention = inputs["attention_mask"]
+        results: list[ActResult] = []
+        posts: list[np.ndarray | None] = []
+        flags: list[bool] = []
+        texts: list[str] = []
+        piped_flags: list[bool] = []
+        for row, prompt in enumerate(prompts):
+            gen_ids = self._gen_ids(out, prompt_len, row)
+            text = self.tokenizer.decode(gen_ids, skip_special_tokens=True)
+            parsed = parse_reply(text)
+            self.stats.calls += 1
+            if not parsed.ok:
+                self.stats.parse_failures += 1
+            if parsed.piped:
+                self.stats.piped_actions += 1
+            texts.append(text)
+            piped_flags.append(parsed.piped)
+            hidden: np.ndarray | None = None
+            post: np.ndarray | None = None
+            if want_hidden:
+                hidden, post = self._features(inputs, out, row, gen_ids, parsed.action_span)
+                if post is not None:
+                    self._post_cache[(prompt, parsed.action)] = post
+            tokens_in = int(attention[row].sum())
+            self.stats.tokens_in += tokens_in
+            self.stats.tokens_out += len(gen_ids)
+            posts.append(post)
+            flags.append(parsed.ok)
+            self.last_parse_ok = parsed.ok
+            self.last_text = text
+            results.append(
+                ActResult(
+                    thought=parsed.thought,
+                    action=parsed.action,
+                    hidden=hidden,
+                    tokens_in=tokens_in,
+                    tokens_out=len(gen_ids),
+                    logprobs=self._logprobs(out, row, gen_ids),
+                )
+            )
+        self.last_post = posts[-1] if posts else None
+        self.last_parse_flags = flags
+        self.last_texts = texts
+        self.last_piped_flags = piped_flags
+        return results
+
+    def act(self, ctx: Context, want_hidden: bool = True) -> ActResult:
+        return self.act_batch([ctx], want_hidden=want_hidden)[0]
+
+    def sample(self, ctx: Context, n: int, temperature: float) -> list[ActResult]:
+        return self.act_batch([ctx] * n, greedy=False, temperature=temperature)
+
+    def embed_action(self, ctx: Context, action: str) -> np.ndarray:
+        """Post-action features for one candidate.
+
+        For the action `act` just produced, this is the vector captured inside generate.
+        Other candidates need a teacher-forced pass over `Action: <candidate>`.
+        """
+        prompt = self.prompt_for(ctx)
+        cached = self._post_cache.get((prompt, action))
+        if cached is not None:
+            return cached
+        torch = self._torch
+        prefix = self.chat_text(prompt) + "Action: "
+        full = prefix + action
+        prefix_len = len(self.tokenizer(prefix)["input_ids"])
+        ids = self.tokenizer(full, return_tensors="pt").to(self._device())
+        with torch.no_grad():
+            out = self.model(**ids, output_hidden_states=True)
+        span = slice(prefix_len, int(ids["input_ids"].shape[1]))
+        parts = [out.hidden_states[layer][0, span, :].float().mean(dim=0) for layer in self.layers]
+        vector: np.ndarray = torch.cat(parts).cpu().numpy()
+        return vector
+
+    def reflect(self, ctx: Context, max_tokens: int) -> str:
+        prompt = self.prompt_for(ctx) + REFLECT_INSTRUCTION + "\n"
+        inputs, out = self.generate([prompt], greedy=True, max_new_tokens=max_tokens, capture=False)
+        prompt_len = int(inputs["input_ids"].shape[1])
+        text: str = self.tokenizer.decode(
+            self._gen_ids(out, prompt_len, 0), skip_special_tokens=True
+        )
+        return text.strip()

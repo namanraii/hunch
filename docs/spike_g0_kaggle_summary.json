@@ -1,0 +1,272 @@
+{
+  "gpu": {
+    "gpu": "Tesla T4",
+    "capability": [
+      7,
+      5
+    ],
+    "bf16": true,
+    "compute_dtype": "float16",
+    "total_gb": 14.56219482421875,
+    "device_count": 1,
+    "cuda_visible_devices": "0"
+  },
+  "scene_in_prompt": true,
+  "resume_check": {
+    "killed_during_wake": true,
+    "after_kill": {
+      "partial": true,
+      "done": false,
+      "returncode": -9
+    },
+    "resume_returncode": 0,
+    "resume_stdout": "run /kaggle/working/runs/resume_check through cycle 0",
+    "wake_done": true,
+    "wake_episodes": 4,
+    "passed": true
+  },
+  "replay_100": {
+    "passed": true,
+    "catalog": {
+      "total": 3827,
+      "by_split": {
+        "train": 3553,
+        "valid_seen": 140,
+        "valid_unseen": 134
+      },
+      "by_split_and_type": {
+        "train": {
+          "pick_and_place": 790,
+          "look_at_obj_in_light": 308,
+          "pick_heat_then_place_in_recep": 459,
+          "pick_cool_then_place_in_recep": 533,
+          "pick_clean_then_place_in_recep": 650,
+          "pick_two_obj_and_place": 813
+        },
+        "valid_seen": {
+          "pick_and_place": 35,
+          "look_at_obj_in_light": 13,
+          "pick_heat_then_place_in_recep": 16,
+          "pick_cool_then_place_in_recep": 25,
+          "pick_clean_then_place_in_recep": 27,
+          "pick_two_obj_and_place": 24
+        },
+        "valid_unseen": {
+          "pick_and_place": 24,
+          "look_at_obj_in_light": 18,
+          "pick_heat_then_place_in_recep": 23,
+          "pick_cool_then_place_in_recep": 21,
+          "pick_clean_then_place_in_recep": 31,
+          "pick_two_obj_and_place": 17
+        }
+      }
+    },
+    "timing": {
+      "n_resets": 100,
+      "median_reset_s": 1.9069503874999896,
+      "n_steps": 800,
+      "median_step_s": 0.05273376700000654,
+      "median_step_first100_s": 0.060325906999992185,
+      "n_valid_steps": 520,
+      "median_valid_step_s": 0.08902445699999362
+    },
+    "actions_total": 800,
+    "actions_noop": 280,
+    "wall_seconds": 2354.2865064144135,
+    "replay": {
+      "games": 100,
+      "games_matching": 100,
+      "prefixes_checked": 900,
+      "steps_checked": 800,
+      "n_mismatches": 0
+    }
+  },
+  "models": {
+    "0.5b": {
+      "num_hidden_layers": 24,
+      "hidden_size": 896,
+      "layers_kept": [
+        12,
+        15,
+        19,
+        21
+      ],
+      "load_seconds": 33.13765701800003,
+      "peak_gb_after_load": 0.43378543853759766,
+      "pre_feature_shape": [
+        3584
+      ],
+      "cosine_min": 0.9999998211860657,
+      "capture_overhead_pct": -0.5426893678230307,
+      "forward_tokens_per_second": 1965.619708325635,
+      "greedy_parse_failure_rate": 0.9333333333333333,
+      "greedy_piped_actions": 1,
+      "success_overall": 0.0,
+      "success_by_type": {
+        "pick_and_place": 0.0,
+        "look_at_obj_in_light": 0.0,
+        "pick_heat_then_place_in_recep": 0.0,
+        "pick_cool_then_place_in_recep": 0.0,
+        "pick_clean_then_place_in_recep": 0.0,
+        "pick_two_obj_and_place": 0.0
+      },
+      "types_at_or_above_5pct": [],
+      "noop_rate": 0.9175,
+      "parse_failure_rate": 0.45416666666666666,
+      "piped_action_rate": 0.27166666666666667,
+      "tokens_per_second_generate": 18.915316487008088,
+      "peak_gb": 0.5062623023986816,
+      "seconds_per_episode": 118.3292726384334,
+      "episodes_per_hour": 30.423579218644825,
+      "scene_in_prompt": true,
+      "stopped_early": false
+    },
+    "1.5b": {
+      "num_hidden_layers": 28,
+      "hidden_size": 1536,
+      "layers_kept": [
+        14,
+        18,
+        22,
+        25
+      ],
+      "load_seconds": 21.263577502999397,
+      "peak_gb_after_load": 1.534271240234375,
+      "pre_feature_shape": [
+        6144
+      ],
+      "cosine_min": 0.9999998807907104,
+      "capture_overhead_pct": 0.20076946598513523,
+      "forward_tokens_per_second": 1602.2584478106057,
+      "greedy_parse_failure_rate": 0.0,
+      "greedy_piped_actions": 29,
+      "success_overall": 0.0,
+      "success_by_type": {
+        "pick_and_place": 0.0,
+        "look_at_obj_in_light": 0.0,
+        "pick_heat_then_place_in_recep": 0.0,
+        "pick_cool_then_place_in_recep": 0.0,
+        "pick_clean_then_place_in_recep": 0.0,
+        "pick_two_obj_and_place": 0.0
+      },
+      "types_at_or_above_5pct": [],
+      "noop_rate": 0.8658333333333333,
+      "parse_failure_rate": 0.0,
+      "piped_action_rate": 0.26166666666666666,
+      "tokens_per_second_generate": 16.353454188927465,
+      "peak_gb": 1.1950464248657227,
+      "seconds_per_episode": 89.80659461466658,
+      "episodes_per_hour": 40.086143066069155,
+      "scene_in_prompt": true,
+      "stopped_early": false
+    }
+  },
+  "batch_1.5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "games": 8,
+    "max_steps": 40,
+    "by_batch": {
+      "1": {
+        "ok": true,
+        "episodes": 8,
+        "wall_seconds": 698.7524774730009,
+        "episodes_per_hour": 41.21631182497354,
+        "peak_gb": 1.1938133239746094,
+        "success_overall": 0.0,
+        "mean_steps": 40.0
+      },
+      "4": {
+        "ok": true,
+        "episodes": 8,
+        "wall_seconds": 296.63566047399945,
+        "episodes_per_hour": 97.08879894608748,
+        "peak_gb": 1.4466304779052734,
+        "success_overall": 0.0,
+        "mean_steps": 40.0
+      },
+      "8": {
+        "ok": true,
+        "episodes": 8,
+        "wall_seconds": 202.119617321001,
+        "episodes_per_hour": 142.48987991235214,
+        "peak_gb": 1.874197006225586,
+        "success_overall": 0.0,
+        "mean_steps": 40.0
+      }
+    },
+    "largest_batch_that_fits": 8,
+    "stage_seconds": 1198.5664083957672
+  },
+  "qlora_1.5b": {
+    "peak_gb": 6.4243950843811035,
+    "headroom_gb": 8.137799739837646,
+    "seconds_per_step_median": 2.513126245999956,
+    "all_losses_finite": true,
+    "night_extrapolation": {
+      "800": {
+        "examples": 800,
+        "epochs": 2,
+        "steps": 1600,
+        "seconds": 4021.00199359993,
+        "hours": 1.1169449982222028
+      },
+      "1500": {
+        "examples": 1500,
+        "epochs": 2,
+        "steps": 3000,
+        "seconds": 7539.3787379998685,
+        "hours": 2.09427187166663
+      }
+    }
+  },
+  "reload_1.5b": {
+    "reload_ok": true,
+    "fresh_process": true,
+    "max_abs_diff": 0.051635101437568665,
+    "argmax_match": false,
+    "stage_seconds": 16.579328298568726
+  },
+  "projection": {
+    "0.5b": {
+      "batch_kept": 1,
+      "seconds_per_episode_effective": 118.3292726384334,
+      "rows_seconds": {
+        "day_150_episodes": 17749.39089576501,
+        "dreams_150_continuations": 17749.39089576501,
+        "skill_ab_16_episodes": 1893.2683622149343,
+        "qlora_night_1500": null,
+        "qlora_night_800": null,
+        "probe_refresh": 851.5126262270452,
+        "canary_100_games": 11832.92726384334
+      },
+      "total_hours_with_qlora_1500": 13.910136123282037,
+      "total_hours_with_qlora_800": 13.910136123282037,
+      "qlora_measured_for_this_model": false,
+      "fits_3h_worst_case": null,
+      "notes": "skill A/B = 2 arms x ab_games 8; probe refresh = 150 x mean prompt tokens per episode / measured forward tokens/s"
+    },
+    "1.5b": {
+      "batch_kept": 8,
+      "seconds_per_episode_effective": 25.264952165125123,
+      "rows_seconds": {
+        "day_150_episodes": 3789.7428247687685,
+        "dreams_150_continuations": 3789.7428247687685,
+        "skill_ab_16_episodes": 404.239234642002,
+        "qlora_night_1500": 7539.3787379998685,
+        "qlora_night_800": 4021.00199359993,
+        "probe_refresh": 1033.940562000908,
+        "canary_100_games": 2526.4952165125123
+      },
+      "total_hours_with_qlora_1500": 5.300983166859118,
+      "total_hours_with_qlora_800": 4.323656293414691,
+      "qlora_measured_for_this_model": true,
+      "fits_3h_worst_case": false,
+      "notes": "skill A/B = 2 arms x ab_games 8; probe refresh = 150 x mean prompt tokens per episode / measured forward tokens/s"
+    }
+  },
+  "stopped_early": false,
+  "skipped_stages": null,
+  "elapsed_seconds": 10899.468097925186,
+  "pins": "## pip freeze (selected)\naccelerate==1.16.0\nalfworld==0.4.2\nbitsandbytes==0.50.2\nnumpy==2.1.3\npeft==0.21.2\ntextworld==1.8.0\ntorch==2.11.0+cu130\ntransformers==5.20.2\ntrl==1.19.0\n## python\nPython 3.13.16\n## java\nopenjdk version \"21.0.12.1\" 2026-08-18\nOpenJDK Runtime Environment (build 21.0.12.1+1-1-24.04.4-Ubuntu)\nOpenJDK 64-Bit Server VM (build 21.0.12.1+1-1-24.04.4-Ubuntu, mixed mode, sharing)\n## nvidia-smi\nname, driver_version, memory.total [MiB]\nTesla T4, 580.178.04, 15360 MiB\nTesla T4, 580.178.04, 15360 MiB\n",
+  "results_json": "/kaggle/working/spike/results.json"
+}
