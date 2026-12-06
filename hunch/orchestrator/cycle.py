@@ -138,11 +138,20 @@ def _finish(phase_dir: Path, payload: dict[str, Any]) -> None:
 
 def _policy(config: HunchConfig, failure_prob: float, seed: int) -> HeuristicPolicy:
     if config.model.backend == "transformers":
-        raise RuntimeError(TransformersPolicy(config.model.name))
+        # Stays a hard stop until the cycle passes real hidden states end to end. Do not
+        # construct the policy here: that would load Qwen just to raise.
+        raise RuntimeError(
+            f"{TransformersPolicy.__name__} for {config.model.name} is not wired into the "
+            "cycle yet. The Phase 0 spike runs it from scripts/spike_gpu.py only."
+        )
     if config.model.backend != "mock":
         raise ValueError(f"unknown backend {config.model.backend}")
     if config.env.kind == "alfworld":
-        AlfworldEnv()
+        # The cycle still builds MockEnv. Refuse instead of silently running the mock.
+        raise RuntimeError(
+            f"{AlfworldEnv.__name__} is not wired into the cycle yet; env.kind=alfworld "
+            "would run the mock household. Use env.kind=mock on CPU."
+        )
     return HeuristicPolicy(failure_prob, seed, config.gut.feature_dim)
 
 

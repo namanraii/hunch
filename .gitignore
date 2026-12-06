@@ -10,3 +10,10 @@ dist/
 build/
 .DS_Store
 .ipynb_checkpoints/
+
+# Phase 0: data, weights and secrets stay off git
+.env
+alfworld_data/
+checkpoints/
+adapters/
+*.safetensors
