@@ -5,7 +5,8 @@ skips finished stages, and the baseline resumes from its per-episode JSONL, so a
 disconnect loses at most one episode.
 
     python scripts/spike_gpu.py --out /content/drive/MyDrive/hunch/spike
-    python scripts/spike_gpu.py --out /tmp/dry --cpu --models 0.5b --games 2 --max-steps 4
+    python scripts/spike_gpu.py --out /tmp/dry --cpu --models 0.5b --games 2 --max-steps 4 \
+        --no-scene-in-prompt
 
 Stages, in order:
   load_<m>      num_hidden_layers, hidden_size, layers kept, load time, peak memory
@@ -732,7 +733,12 @@ def main() -> None:
     parser.add_argument("--qlora-examples", type=int, default=200)
     parser.add_argument("--qlora-epochs", type=int, default=1)
     parser.add_argument("--seq-len", type=int, default=1536)
-    parser.add_argument("--scene-in-prompt", action="store_true")
+    parser.add_argument(
+        "--scene-in-prompt",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Append the current scene after the hashed template. On by default.",
+    )
     parser.add_argument("--cpu", action="store_true", help="dry run: no bnb, no QLoRA")
     parser.add_argument("--cpu-dtype", default="float32")
     args = parser.parse_args()

@@ -408,12 +408,12 @@ class TransformersPolicy:
         greedy: bool = False,
         quantize: bool = True,
         seed: int = 0,
-        scene_in_prompt: bool = False,
+        scene_in_prompt: bool = True,
     ) -> None:
         self.model_name = model_name
         # The hashed template shows task, skills and history only, so the starting room is
         # absent at step 0. `scene_in_prompt` appends the current scene after the rendered
-        # template (TEMPLATE and TEMPLATE_HASH stay untouched). Off by default.
+        # template (TEMPLATE and TEMPLATE_HASH stay untouched). On by default for the spike.
         self.scene_in_prompt = scene_in_prompt
         if model is None or tokenizer is None:
             model, tokenizer = load_model(model_name, quantize=quantize)
