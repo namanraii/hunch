@@ -1,0 +1,44 @@
+# Wake only. Gut interventions off, sleep off. The C0 shape on the mock backend.
+condition: c0
+cycles: 1
+model:
+  name: mock
+  backend: mock
+  quant: none
+  dtype: float32
+  initial_failure_prob: 0.0
+env:
+  kind: mock
+  split: train
+  pool_size: 40
+  canary_games: 4
+  dev_games: 4
+  day_episodes: 4
+  max_steps: 40
+  parallel: 2
+  loop_window: 5
+gut:
+  layers: [0]
+  heads: [pre_fail, pre_noop, pre_loop, post_noop]
+  calibrate: isotonic
+  feature_dim: 32
+  online_episodes: 0
+wake:
+  levels: []
+  budget_per_episode: 6
+  cooldown: 2
+  tau_on: {l1: 0.45, l2: 0.60, l3: 0.70}
+  tau_off: {l1: 0.35, l2: 0.50, l3: 0.55}
+  k_start: 0
+  k_nudge: 0
+  n_cands: 3
+  sample_temperature: 0.7
+  loop_penalty_weight: 0.3
+  history_window: 8
+  escalate_l2: false
+sleep:
+  enabled: false
+  replay_frac: 0.6
+  quotas: {blind: 0.35, caught: 0.25, saves: 0.20, clean: 0.20}
+  task_cap: 0.40
+  false_alarm_threshold: 0.45

@@ -1,0 +1,73 @@
+# Research config from the PRD. Layer indices and thresholds are placeholders
+# until the Phase 0 spike and the Phase 2 sweep. The transformers backend is
+# not runnable in the CPU checkout.
+condition: full
+cycles: 6
+model:
+  name: Qwen/Qwen2.5-1.5B-Instruct
+  backend: transformers
+  quant: nf4
+  dtype: float16
+  initial_failure_prob: 0.0
+env:
+  kind: alfworld
+  split: train
+  pool_size: 3553
+  canary_games: 100
+  dev_games: 100
+  day_episodes: 150
+  max_steps: 40
+  parallel: 8
+  loop_window: 5
+gut:
+  layers: [14, 18, 22, 25]
+  heads: [pre_fail, pre_noop, pre_loop, post_noop]
+  calibrate: isotonic
+  feature_dim: 6144
+  online_episodes: 30
+wake:
+  levels: [1, 2, 3]
+  budget_per_episode: 6
+  cooldown: 2
+  tau_on: {l1: 0.45, l2: 0.60, l3: 0.70}
+  tau_off: {l1: 0.35, l2: 0.50, l3: 0.55}
+  k_start: 1
+  k_nudge: 2
+  n_cands: 3
+  sample_temperature: 0.7
+  loop_penalty_weight: 0.3
+  history_window: 8
+  escalate_l2: true
+sleep:
+  enabled: true
+  replay_frac: 0.6
+  quotas: {blind: 0.35, caught: 0.25, saves: 0.20, clean: 0.20}
+  task_cap: 0.40
+  false_alarm_threshold: 0.45
+  dream:
+    enabled: true
+    max_continuations: 150
+    per_pivot: 4
+    max_pivots: 2
+    temperature: 0.8
+    modes: [plain, skill, hint]
+    max_verified: 40
+    max_steps: 25
+  distill:
+    ab_games: 8
+    max_skills: 60
+    token_cap: 400
+    merge_cosine: 0.88
+    decay: 0.98
+    min_uses: 3
+  train:
+    rank: 16
+    alpha: 32
+    lr: 1.0e-4
+    epochs: 2
+    rehearsal_frac: 0.25
+    improvement_step: 0.05
+    fault_inject: false
+    max_seq_len: 1536
+  gate:
+    max_drop_pts: 5
