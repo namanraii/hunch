@@ -151,8 +151,13 @@ def run_episodes(
     max_steps: int,
     jsonl: Path | None,
     seed: int,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
-    """Lock-step rollouts. One JSONL row per episode, written the moment it ends."""
+    """Lock-step rollouts. One JSONL row per episode, written the moment it ends.
+
+    If `deadline` (epoch seconds) is reached, in-flight episodes finish and no new
+    ones are started, so a wall-clock stop still keeps the JSONL rows already written.
+    """
     done_ids: set[str] = set()
     rows: list[dict[str, Any]] = []
     if jsonl is not None and jsonl.exists():
@@ -172,7 +177,8 @@ def run_episodes(
 
     def fill(slot: int) -> None:
         nonlocal episode_index
-        if not queue:
+        if not queue or (deadline is not None and time.time() >= deadline):
+            queue.clear()
             slots[slot] = None
             return
         entry = queue.pop(0)
@@ -326,6 +332,11 @@ class Spike:
         )
         self._policy: TransformersPolicy | None = None
         self._policy_tag: str | None = None
+        self.t0 = time.time()
+        self.deadline = (self.t0 + args.max_wall) if args.max_wall is not None else None
+
+    def past_wall(self) -> bool:
+        return self.deadline is not None and time.time() >= self.deadline
 
     # model lifecycle -------------------------------------------------------------------
     def policy(self, tag: str) -> TransformersPolicy:
@@ -474,6 +485,7 @@ class Spike:
             max_steps=self.args.max_steps,
             jsonl=jsonl,
             seed=self.args.seed,
+            deadline=self.deadline,
         )
         summary = summarize(run["rows"])
         tps = (
@@ -481,18 +493,19 @@ class Spike:
             if run["gen_seconds_this_session"]
             else None
         )
-        spe = summary["seconds_per_episode_mean"]
+        spe = summary.get("seconds_per_episode_mean")
         return {
             "model": MODELS[tag],
             "summary": summary,
             "tokens_per_second_generate": tps,
             "peak_gb": run["peak_gb_this_session"],
             "seconds_per_episode": spe,
-            "episodes_per_hour": 3600.0 / spe,
+            "episodes_per_hour": (3600.0 / spe) if spe else None,
             "max_steps": self.args.max_steps,
             "batch": 1,
             "jsonl": str(jsonl),
             "scene_in_prompt": self.args.scene_in_prompt,
+            "stopped_early": len(run["rows"]) < len(self.games),
             "note": "tokens/s is generated tokens over time inside generate() this session",
         }
 
@@ -513,6 +526,7 @@ class Spike:
                     max_steps=self.args.max_steps,
                     jsonl=None,
                     seed=self.args.seed,
+                    deadline=self.deadline,
                 )
                 wall = run["wall_seconds_this_session"]
                 summary = summarize(run["rows"])
@@ -739,15 +753,31 @@ def main() -> None:
         default=True,
         help="Append the current scene after the hashed template. On by default.",
     )
+    parser.add_argument(
+        "--max-wall",
+        type=float,
+        default=None,
+        help="Stop starting new stages and new baseline episodes after this many seconds.",
+    )
     parser.add_argument("--cpu", action="store_true", help="dry run: no bnb, no QLoRA")
     parser.add_argument("--cpu-dtype", default="float32")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     spike = Spike(args)
     wanted = set(args.stages) if args.stages else None
+    skipped_for_wall: list[str] = []
 
     def want(name: str) -> bool:
         return wanted is None or name in wanted or name.split("_")[0] in wanted
+
+    def run_named(name: str, fn: Callable[[], dict[str, Any]]) -> None:
+        if not want(name):
+            return
+        if spike.past_wall():
+            print(f"[skip] {name} max-wall reached", flush=True)
+            skipped_for_wall.append(name)
+            return
+        spike.stages.run(name, fn)
 
     for tag in args.models:
         for kind, fn in (
@@ -756,19 +786,26 @@ def main() -> None:
             ("parse", spike.stage_parse),
             ("baseline", spike.stage_baseline),
         ):
-            name = f"{kind}_{tag}"
-            if want(name):
-                spike.stages.run(name, lambda fn=fn, tag=tag: fn(tag))
-        if tag == "1.5b" and want("batch_1.5b"):
-            spike.stages.run("batch_1.5b", lambda: spike.stage_batch("1.5b"))
+            run_named(f"{kind}_{tag}", lambda fn=fn, tag=tag: fn(tag))
+        if tag == "1.5b":
+            run_named("batch_1.5b", lambda: spike.stage_batch("1.5b"))
         spike.unload()
     if "1.5b" in args.models and not args.cpu:
-        if want("qlora_1.5b"):
-            spike.stages.run("qlora_1.5b", lambda: spike.stage_qlora("1.5b"))
-        if want("reload_1.5b"):
-            spike.stages.run("reload_1.5b", lambda: spike.stage_reload("1.5b"))
+        run_named("qlora_1.5b", lambda: spike.stage_qlora("1.5b"))
+        run_named("reload_1.5b", lambda: spike.stage_reload("1.5b"))
+    if skipped_for_wall:
+        write_json(
+            args.out / "stages" / "wall" / "result.json",
+            {
+                "stopped_early": True,
+                "skipped_stages": skipped_for_wall,
+                "max_wall_seconds": args.max_wall,
+                "elapsed_seconds": time.time() - spike.t0,
+            },
+        )
+        print(f"[wall] skipped {skipped_for_wall}", flush=True)
     if want("project"):
-        # Projection always recomputes from whatever stages exist.
+        # Projection always recomputes from whatever stages exist, even after a wall stop.
         result = spike.stage_project()
         write_json(args.out / "stages" / "project" / "result.json", result)
         print(json.dumps(result, indent=2))
@@ -777,6 +814,9 @@ def main() -> None:
         for path in sorted((args.out / "stages").glob("*/result.json"))
     }
     merged["layers_rule_check"] = {"28": gut_layers(28), "24": gut_layers(24)}
+    if skipped_for_wall:
+        merged["stopped_early"] = True
+        merged["skipped_stages"] = skipped_for_wall
     write_json(args.out / "results.json", merged)
     print(f"wrote {args.out / 'results.json'}")
 
