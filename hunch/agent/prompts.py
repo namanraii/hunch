@@ -34,6 +34,11 @@ HINDSIGHT_HINT = (
 
 TEMPLATE_HASH = sha256_text(TEMPLATE)
 
+# Templates whose rendered prompt is byte-for-byte the current one. Adapter v0 (FROZEN.json)
+# records the Phase 0 hash: same text, with the scene appended outside the template.
+V0_TEMPLATE_HASH = "95b98f35ae201408f9316fa6361ed8b7652c816f2f4e9ca4d5d5af52bd1bbc38"
+RENDER_EQUIVALENT_HASHES = frozenset({TEMPLATE_HASH, V0_TEMPLATE_HASH})
+
 
 def render_prompt(ctx: Context) -> str:
     """The exact text the policy sends as the user turn. The scene is always in it."""

@@ -49,6 +49,8 @@ STEP_FIELDS = (
     "skill_ids",
     "prompt_hash",
     "feature_ref",
+    "parse_ok",
+    "raw_text",
 )
 
 
@@ -78,6 +80,8 @@ class StepLog:
     prompt_hash: str
     pre_feature: np.ndarray
     post_feature: np.ndarray
+    parse_ok: bool = True
+    raw_text: str = ""
 
 
 @dataclass
@@ -158,6 +162,8 @@ def step_record(episode: EpisodeLog, step: StepLog) -> dict[str, object]:
         "skill_ids": step.skill_ids,
         "prompt_hash": step.prompt_hash,
         "feature_ref": f"{episode.episode_id}.npz",
+        "parse_ok": step.parse_ok,
+        "raw_text": step.raw_text,
     }
     _require(record, STEP_FIELDS)
     return record

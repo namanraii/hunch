@@ -23,6 +23,9 @@ def main(argv: list[str] | None = None) -> None:
     run_parser.add_argument("--resume", action="store_true")
     run_parser.add_argument("--run-dir", type=Path)
     run_parser.add_argument("--cycles", type=int)
+    run_parser.add_argument(
+        "--mirror", type=Path, help="second copy of the run dir (e.g. Google Drive); alfworld"
+    )
 
     eval_parser = sub.add_parser("eval", help="evaluate a finished run on a fixed split")
     eval_parser.add_argument("--config", required=True, type=Path)
@@ -35,7 +38,7 @@ def main(argv: list[str] | None = None) -> None:
 
     args = parser.parse_args(argv)
     if args.command == "run":
-        _run(args.config, args.seed, args.resume, args.run_dir, args.cycles)
+        _run(args.config, args.seed, args.resume, args.run_dir, args.cycles, args.mirror)
     elif args.command == "eval":
         _eval(args.config, args.run_dir, args.split, args.seed)
     else:
@@ -48,11 +51,12 @@ def _run(
     resume: bool,
     run_dir: Path | None,
     cycles: int | None,
+    mirror: Path | None = None,
 ) -> None:
     del resume  # finished phases are skipped whether or not the flag is passed
     config = load_config(config_path)
     directory = run_dir or Path("runs") / f"{config.condition}_s{seed}"
-    state = run_cycles(config, directory, seed, cycles)
+    state = run_cycles(config, directory, seed, cycles, mirror=mirror)
     print(f"run {directory} through cycle {state.next_cycle - 1}")
 
 

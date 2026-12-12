@@ -18,6 +18,7 @@ from hunch.eval.metrics import noop_rate, success_rate, summarize
 from hunch.eval.stats import bootstrap_mean_ci
 from hunch.gut.serve import ColdGut, load_gut
 from hunch.memory.skill_store import SkillStore
+from hunch.orchestrator.c0 import C0Engine, Mirror
 from hunch.orchestrator.registry import Registry
 from hunch.orchestrator.state import RunState, load_state, save_state
 from hunch.records import EpisodeLog, episode_record, step_record
@@ -38,11 +39,24 @@ PHASES_SLEEP = ["wake", "eval", "triage", "dream", "distill", "train", "refresh"
 
 
 def run_cycles(
-    config: HunchConfig, run_dir: Path, seed: int, cycles: int | None = None
+    config: HunchConfig,
+    run_dir: Path,
+    seed: int,
+    cycles: int | None = None,
+    mirror: Path | None = None,
 ) -> RunState:
-    """Run until `cycles` nights exist. Re-invoking the same directory resumes."""
+    """Run until `cycles` nights exist. Re-invoking the same directory resumes.
+
+    `mirror` (alfworld runs) is a second copy of the run directory, for example on a mounted
+    Google Drive: an empty run directory is restored from it, and it is refreshed every
+    `env.mirror_every_min` minutes and after every phase.
+    """
     target = config.cycles if cycles is None else cycles
     run_dir.mkdir(parents=True, exist_ok=True)
+    copy = Mirror(run_dir, mirror, config.env.mirror_every_min)
+    restored = copy.restore()
+    if restored:
+        print(f"restored {restored} files from {mirror}", flush=True)
     state = load_state(
         run_dir / "state.json",
         condition=config.condition,
@@ -55,14 +69,63 @@ def run_cycles(
     save_state(run_dir / "state.json", state)
     try:
         while state.next_cycle < target:
-            skills = _run_cycle(config, run_dir, state, skills, registry, state.next_cycle)
+            if config.env.kind == "alfworld":
+                _run_c0_cycle(config, run_dir, state, registry, state.next_cycle, copy)
+            else:
+                skills = _run_cycle(config, run_dir, state, skills, registry, state.next_cycle)
             state.next_cycle += 1
             save_state(run_dir / "state.json", state)
-        write_dashboard(run_dir)
+            copy.sync()
+        if config.env.kind != "alfworld":
+            write_dashboard(run_dir)
     finally:
         skills.close()
         registry.close()
+        copy.sync()  # after the stores are closed, so the mirror has their final bytes
     return state
+
+
+def _run_c0_cycle(
+    config: HunchConfig,
+    run_dir: Path,
+    state: RunState,
+    registry: Registry,
+    cycle: int,
+    mirror: Mirror,
+) -> None:
+    """C0 on ALFWorld: wake (the training draw) then eval (dev / valid_seen / valid_unseen).
+
+    Gut off, sleep off, frozen adapter v0. A phase directory is never wiped: committed
+    episodes inside it survive a kill and the rerun continues from the next game.
+    """
+    if state.probe_dir is not None:
+        raise RuntimeError("C0 loads no probe, but this run state points at one")
+    engine = C0Engine(config, run_dir, state.seed, mirror)
+    for phase in ("wake", "eval"):
+        phase_dir = run_dir / f"cycle_{cycle:03d}" / phase
+        if (phase_dir / "DONE").exists():
+            registry.mark_phase(cycle, phase, "done")
+            continue
+        phase_dir.mkdir(parents=True, exist_ok=True)
+        (phase_dir / "PARTIAL").write_text("partial\n")
+        payload: dict[str, Any] = {"phase": phase, "template_hash": state.template_hash}
+        if phase == "wake":
+            games = engine.train_games()
+            metrics = engine.run_split(
+                phase_dir, games, _rollout(config, state, cycle, "train"), state.seed
+            )
+            payload.update(pool_cursor=0, episodes=len(games), metrics=metrics["overall"])
+        else:
+            for split in config.env.eval_splits:
+                games = engine.splits[split]
+                metrics = engine.run_split(
+                    phase_dir / split, games, _rollout(config, state, cycle, split), state.seed + 1
+                )
+                payload[split] = metrics["overall"]
+        payload["adapter_id"] = engine.adapter_id
+        _finish(phase_dir, payload)
+        registry.mark_phase(cycle, phase, "done")
+        mirror.sync()
 
 
 def _phases(config: HunchConfig) -> list[str]:
@@ -138,19 +201,19 @@ def _finish(phase_dir: Path, payload: dict[str, Any]) -> None:
 
 def _policy(config: HunchConfig, failure_prob: float, seed: int) -> HeuristicPolicy:
     if config.model.backend == "transformers":
-        # Stays a hard stop until the cycle passes real hidden states end to end. Do not
-        # construct the policy here: that would load Qwen just to raise.
+        # The Qwen policy is built by hunch.orchestrator.c0 (load_adapter_model on the frozen
+        # adapter) for env.kind=alfworld. The mock household has no Qwen path.
         raise RuntimeError(
-            f"{TransformersPolicy.__name__} for {config.model.name} is not wired into the "
-            "cycle yet. The Phase 0 spike runs it from scripts/spike_gpu.py only."
+            f"{TransformersPolicy.__name__} for {config.model.name} runs with env.kind=alfworld "
+            "through python -m hunch run (the C0 engine), not on the mock household."
         )
     if config.model.backend != "mock":
         raise ValueError(f"unknown backend {config.model.backend}")
     if config.env.kind == "alfworld":
-        # The cycle still builds MockEnv. Refuse instead of silently running the mock.
+        # ALFWorld runs go through the C0 engine (run_cycles), never through MockEnv here.
         raise RuntimeError(
-            f"{AlfworldEnv.__name__} is not wired into the cycle yet; env.kind=alfworld "
-            "would run the mock household. Use env.kind=mock on CPU."
+            f"{AlfworldEnv.__name__} runs through hunch.orchestrator.c0 (python -m hunch run); "
+            "this mock path would build the mock household."
         )
     return HeuristicPolicy(failure_prob, seed, config.gut.feature_dim)
 

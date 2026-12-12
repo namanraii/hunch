@@ -623,6 +623,8 @@ class TransformersPolicy:
                     tokens_in=tokens_in,
                     tokens_out=len(gen_ids),
                     logprobs=self._logprobs(out, row, gen_ids),
+                    parse_ok=parsed.ok,
+                    raw=text,
                 )
             )
         self.last_post = posts[-1] if posts else None
@@ -633,6 +635,10 @@ class TransformersPolicy:
 
     def act(self, ctx: Context, want_hidden: bool = True) -> ActResult:
         return self.act_batch([ctx], want_hidden=want_hidden)[0]
+
+    def clear_step_cache(self) -> None:
+        """Drop cached post-action vectors once a step is logged (bounds memory on long runs)."""
+        self._post_cache.clear()
 
     def sample(self, ctx: Context, n: int, temperature: float) -> list[ActResult]:
         return self.act_batch([ctx] * n, greedy=False, temperature=temperature)

@@ -48,9 +48,15 @@ class ActResult:
     tokens_in: int
     tokens_out: int
     logprobs: list[float]
+    parse_ok: bool = True  # False when the reply had no usable `Action:` line
+    raw: str = ""  # the generated text, for parse-failure forensics; never the prompt
 
 
 class Policy(Protocol):
+    @property
+    def feature_dim(self) -> int:
+        """Width of the pre-action feature vector."""
+
     def set_episode(self, seed: int) -> None:
         """Reset per-episode randomness. Safe to call again with the same seed."""
 

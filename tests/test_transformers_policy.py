@@ -101,3 +101,63 @@ def test_parse_reply_piped_template_copy() -> None:
     assert parsed.ok and parsed.piped
     assert parsed.action == "go to countertop 1"
     assert not parse_reply("Action: look").piped
+
+
+def test_left_padded_batch_matches_single_item_hidden_states() -> None:
+    """The C0 collector runs batch 8. Pre-action features for a row of a left-padded batch
+    must equal the same prompt run alone (decision token = last prompt position)."""
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    from hunch.agent.heuristic import TransformersPolicy
+
+    try:
+        tokenizer = transformers.AutoTokenizer.from_pretrained(
+            "Qwen/Qwen2.5-0.5B-Instruct", local_files_only=True
+        )
+    except OSError:
+        pytest.skip("Qwen tokenizer not cached locally")
+    tokenizer.padding_side = "left"
+    config = transformers.Qwen2Config(
+        vocab_size=len(tokenizer),
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=8,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+    )
+    torch.manual_seed(0)
+    model = transformers.Qwen2ForCausalLM(config).eval()
+    policy = TransformersPolicy(
+        "tiny", model=model, tokenizer=tokenizer, max_new_tokens=6, greedy=True
+    )
+    short = Context(
+        task="put a mug in the sink",
+        task_type="pick_and_place",
+        window=8,
+        observation="You are in a room.",
+        initial_observation="You are in a room.",
+    )
+    long = Context(
+        task="heat some egg and put it in the garbagecan",
+        task_type="pick_heat_then_place_in_recep",
+        window=8,
+        observation="You are in the middle of a room. You see a cabinet 1, a fridge 1.",
+        initial_observation="You are in the middle of a room.",
+    )
+    for index in range(5):
+        long.append(f"go to cabinet {index + 1}", f"You arrive at cabinet {index + 1}.")
+    lengths = [
+        len(tokenizer(policy.chat_text(policy.prompt_for(c)))["input_ids"]) for c in (short, long)
+    ]
+    assert lengths[0] < lengths[1]  # so the short row really is left-padded
+    inputs = policy._encode([policy.prompt_for(short), policy.prompt_for(long)])
+    assert bool(inputs["attention_mask"][:, -1].all())  # last position is real for every row
+    assert int(inputs["attention_mask"][0, 0]) == 0
+    batch = policy.act_batch([short, long, short])
+    alone = [policy.act(short), policy.act(long)]
+    for got, want in ((batch[0], alone[0]), (batch[1], alone[1]), (batch[2], alone[0])):
+        assert got.hidden is not None and want.hidden is not None
+        assert got.hidden.shape == (32 * len(policy.layers),)
+        np.testing.assert_allclose(got.hidden, want.hidden, rtol=1e-4, atol=1e-4)
+        assert got.action == want.action
+    assert not np.allclose(batch[0].hidden, batch[1].hidden)

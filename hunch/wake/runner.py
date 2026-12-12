@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -15,7 +17,7 @@ from hunch.envs.mock_env import MockEnv
 from hunch.gut.labels import is_loop_step
 from hunch.memory.skill_store import SkillStore
 from hunch.records import EpisodeLog, StepLog
-from hunch.types import NOOP_OBSERVATION, ActResult, Context, Decision, Env, Risk
+from hunch.types import NOOP_OBSERVATION, ActResult, Context, Decision, Env, Policy, Risk
 from hunch.wake.controller import Controller
 
 
@@ -171,6 +173,7 @@ class _Choice:
     n_candidates: int
     p_post: float | None
     post_feature: np.ndarray
+    latency_ms: float = 0.0
 
 
 def _choose(
@@ -277,12 +280,14 @@ def _apply(session: _Session, choice: _Choice, rollout: RolloutConfig) -> None:
             n_candidates=choice.n_candidates,
             tokens_in=choice.result.tokens_in,
             tokens_out=choice.result.tokens_out,
-            latency_ms=0.0,
+            latency_ms=choice.latency_ms,
             skills_injected=list(session.ctx.skills),
             skill_ids=list(session.ctx.skill_ids),
             prompt_hash=TEMPLATE_HASH,
             pre_feature=np.asarray(pre, dtype=np.float32),
             post_feature=np.asarray(post, dtype=np.float32),
+            parse_ok=choice.result.parse_ok,
+            raw_text=choice.result.raw,
         )
     )
     session.recent_actions.append(choice.action)
@@ -297,9 +302,17 @@ def _apply(session: _Session, choice: _Choice, rollout: RolloutConfig) -> None:
         raise RuntimeError("noop text and flag diverged")
 
 
+def episode_slug(game_id: str) -> str:
+    """File-safe id. ALFWorld ids are paths (`json_2.1.1/train/<task>/<trial>/game.tw-pddl`)."""
+    return game_id.removesuffix("/game.tw-pddl").replace("/", "__")
+
+
 def _finish(session: _Session, rollout: RolloutConfig) -> EpisodeLog:
+    close = getattr(session.env, "close", None)
+    if callable(close):
+        close()
     return EpisodeLog(
-        episode_id=f"ep_c{rollout.cycle}_{session.game_id}_{session.seed}",
+        episode_id=f"ep_c{rollout.cycle}_{episode_slug(session.game_id)}_{session.seed}",
         game_id=session.game_id,
         task_type=session.ctx.task_type,
         task=session.ctx.task,
@@ -348,3 +361,91 @@ def _post(gut: object, feats: np.ndarray) -> float:
         return 0.0
     value = post(feats)
     return float(value) if isinstance(value, (int, float)) else 0.0
+
+
+def run_stream(
+    game_ids: list[str],
+    *,
+    policy: Policy,
+    gut: object,
+    rollout: RolloutConfig,
+    base_seed: int,
+    width: int,
+    env_factory: Callable[[], Env],
+    on_episode: Callable[[EpisodeLog], None],
+    stream_seed: int,
+) -> int:
+    """Un-intervened rollouts with continuous batching. Returns the number of finished games.
+
+    Up to `width` games are in flight; a finished game hands its episode to `on_episode`
+    at once and its slot is refilled from the queue. A policy with `act_batch` gets one
+    left-padded generate call per step for every live game; hidden states come from that
+    call. Without `act_batch` (the CPU heuristic) games are stepped one by one.
+    The gut must be off: any intervention decision is an error here.
+    """
+    if rollout.wake.levels:
+        raise ValueError("run_stream is the un-intervened path; wake.levels must be empty")
+    queue = deque(game_ids)
+    live: list[_Session] = []
+    finished = 0
+    policy.set_episode(stream_seed)
+    batch_act = getattr(policy, "act_batch", None)
+    clear_cache = getattr(policy, "clear_step_cache", None)
+
+    def refill() -> None:
+        while len(live) < max(1, width) and queue:
+            game_id = queue.popleft()
+            live.append(
+                _open_session(
+                    game_id,
+                    skills=None,
+                    rollout=rollout,
+                    seed=stable_seed(f"{base_seed}:{rollout.cycle}:{game_id}"),
+                    skill_override=None,
+                    env_factory=env_factory,
+                )
+            )
+
+    refill()
+    while live:
+        start = time.perf_counter()
+        if callable(batch_act):
+            results: list[ActResult] = batch_act(
+                [session.ctx for session in live], want_hidden=True
+            )
+        else:
+            results = []
+            for session in live:
+                policy.set_episode(session.seed)
+                results.append(policy.act(session.ctx, want_hidden=True))
+        latency = (time.perf_counter() - start) * 1000.0 / len(live)
+        choices: list[_Choice] = []
+        for session, result in zip(live, results, strict=True):
+            hidden = result.hidden if result.hidden is not None else np.zeros(policy.feature_dim)
+            risk = _pre(gut, hidden)
+            decision = session.controller.decide(risk)
+            if decision.level != 0:
+                raise RuntimeError(f"intervention {decision} fired in an un-intervened run")
+            choices.append(
+                _Choice(
+                    action=result.action,
+                    result=result,
+                    decision=decision,
+                    risk=risk,
+                    n_candidates=1,
+                    p_post=None,
+                    post_feature=policy.embed_action(session.ctx, result.action),
+                    latency_ms=latency,
+                )
+            )
+        for session, choice in zip(live, choices, strict=True):
+            _apply(session, choice, rollout)
+        if callable(clear_cache):
+            clear_cache()
+        done = [session for session in live if session.done]
+        live = [session for session in live if not session.done]
+        for session in done:
+            on_episode(_finish(session, rollout))
+            finished += 1
+        refill()
+    return finished

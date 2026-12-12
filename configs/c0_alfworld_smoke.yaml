@@ -1,0 +1,53 @@
+# Eight-game smoke of configs/c0_alfworld.yaml: same model, adapter, prompt, holdout and
+# draw order (its first 8 games), batch 4 so a kill lands between committed episodes.
+# No eval splits.
+condition: c0
+cycles: 1
+model:
+  name: Qwen/Qwen2.5-1.5B-Instruct
+  backend: transformers
+  quant: nf4
+  dtype: float16
+  initial_failure_prob: 0.0
+  # Frozen adapter v0 (docs/WARMSTART.md). Set HUNCH_ADAPTER_V0 to its directory.
+  adapter: ${HUNCH_ADAPTER_V0}
+  adapter_sha256: 8da1fa9f4a7e18b80e60ba32b2eac3155d9ccf62041ff187045be9b61ff4186a
+  max_new_tokens: 64
+  temperature: 0.7
+env:
+  kind: alfworld
+  split: train
+  # The measured train catalog (game.tw-pddl paths under ALFWORLD_DATA). null builds it.
+  catalog: null
+  pool_size: 3553
+  holdout: configs/c0_holdout.json
+  canary_games: 0
+  dev_games: 60
+  day_episodes: 8
+  max_steps: 40
+  parallel: 4
+  loop_window: 5
+  eval_splits: []
+  mirror_every_min: 10
+gut:
+  # Logged, not fit: 4 x 1,536 = 6,144 values per step from the generate call.
+  layers: [14, 18, 22, 25]
+  heads: [pre_fail, pre_noop, pre_loop, post_noop]
+  calibrate: isotonic
+  feature_dim: 6144
+  online_episodes: 0
+wake:
+  levels: []
+  budget_per_episode: 6
+  cooldown: 2
+  tau_on: {l1: 0.45, l2: 0.60, l3: 0.70}
+  tau_off: {l1: 0.35, l2: 0.50, l3: 0.55}
+  k_start: 0
+  k_nudge: 0
+  n_cands: 3
+  sample_temperature: 0.7
+  loop_penalty_weight: 0.3
+  history_window: 8
+  escalate_l2: false
+sleep:
+  enabled: false

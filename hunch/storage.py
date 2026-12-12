@@ -56,6 +56,8 @@ def load_wake(wake_dir: Path) -> list[EpisodeLog]:
                     prompt_hash=str(step["prompt_hash"]),
                     pre_feature=np.zeros(1, dtype=np.float32),
                     post_feature=np.zeros(1, dtype=np.float32),
+                    parse_ok=bool(step.get("parse_ok", True)),
+                    raw_text=str(step.get("raw_text", "")),
                 )
             )
         loaded.append(

@@ -17,6 +17,12 @@ class ModelCfg(BaseModel):
     quant: str = "none"
     dtype: str = "float32"
     initial_failure_prob: float = 0.0
+    # transformers backend only. `adapter` is a frozen LoRA directory (env vars expand);
+    # `adapter_sha256` pins its adapter_model.safetensors.
+    adapter: str | None = None
+    adapter_sha256: str | None = None
+    max_new_tokens: int = 64
+    temperature: float = 0.7
 
 
 class EnvCfg(BaseModel):
@@ -31,6 +37,15 @@ class EnvCfg(BaseModel):
     max_steps: int = 40
     parallel: int = 2
     loop_window: int = 5
+    # alfworld only. `catalog`: JSON list of {game_id, split, task_type}; null builds it
+    # from ALFWORLD_DATA. `holdout`: JSON object of game-id lists kept out of the dev slice
+    # and the training draw. `eval_splits`: dev, valid_seen, valid_unseen.
+    data_root: str | None = None
+    catalog: str | None = None
+    holdout: str | None = None
+    eval_splits: list[str] = Field(default_factory=lambda: ["dev"])
+    # Minutes between copies of the run directory to the mirror (for example Google Drive).
+    mirror_every_min: float = 10.0
 
 
 class GutCfg(BaseModel):
