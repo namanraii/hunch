@@ -400,3 +400,27 @@ def test_real_adapter_v0_passes_the_guard_when_present() -> None:
     config = load_config(ROOT / "configs" / "c0_alfworld.yaml").model_copy(deep=True)
     config.model.adapter = str(path)
     assert c0.resolve_adapter(config)[1] == config.model.adapter_sha256
+
+
+def test_recover_reruns_an_episode_whose_mirror_copy_is_incomplete(tmp_path: Path) -> None:
+    split = tmp_path / "wake"
+    (split / "features").mkdir(parents=True)
+
+    def row(episode_id: str, n_steps: int) -> dict[str, Any]:
+        return {"episode_id": episode_id, "game_id": f"g_{episode_id}", "n_steps": n_steps}
+
+    rows = [row("whole", 2), row("short_steps", 2), row("no_shard", 1)]
+    (split / "episodes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    steps = [
+        {"episode_id": "whole", "t": 0},
+        {"episode_id": "whole", "t": 1},
+        {"episode_id": "short_steps", "t": 0},
+        {"episode_id": "no_shard", "t": 0},
+    ]
+    (split / "steps.jsonl").write_text("".join(json.dumps(r) + "\n" for r in steps))
+    for name in ("whole", "short_steps"):
+        np.savez(split / "features" / f"{name}.npz", pre=np.zeros((2, 4)), post=np.zeros((2, 4)))
+    kept = c0.recover(split)
+    assert [r["episode_id"] for r in kept] == ["whole"]
+    assert [r["episode_id"] for r in read_jsonl(split / "steps.jsonl")] == ["whole", "whole"]
+    assert [p.name for p in (split / "features").iterdir()] == ["whole.npz"]

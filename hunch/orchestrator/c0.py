@@ -388,7 +388,12 @@ def _append(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def recover(split_dir: Path) -> list[dict[str, Any]]:
-    """Committed episode rows. Drops torn lines, orphan steps, and orphan feature shards."""
+    """Committed episode rows. Drops torn lines, orphan steps, and orphan feature shards.
+
+    An episode row whose step rows or feature shard are missing or short (only a mirror
+    copied piecemeal can look like that; a local run commits the row last) is treated as not
+    committed: its leftovers are dropped and the game runs again.
+    """
     split_dir.mkdir(parents=True, exist_ok=True)
     episodes_path = split_dir / "episodes.jsonl"
     steps_path = split_dir / "steps.jsonl"
@@ -396,30 +401,35 @@ def recover(split_dir: Path) -> list[dict[str, Any]]:
     for stale in split_dir.rglob("*.tmp"):
         stale.unlink()
     seen: set[str] = set()
-    episodes: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for row in _read_lines(episodes_path):
         if row["episode_id"] not in seen:
             seen.add(row["episode_id"])
+            rows.append(row)
+    per_episode: dict[str, int] = {}
+    all_steps = _read_lines(steps_path)
+    for step in all_steps:
+        per_episode[step["episode_id"]] = per_episode.get(step["episode_id"], 0) + 1
+    episodes: list[dict[str, Any]] = []
+    for row in rows:
+        episode_id = str(row["episode_id"])
+        n_steps = int(row["n_steps"])
+        whole = per_episode.get(episode_id, 0) == n_steps
+        if n_steps and not (features / f"{episode_id}.npz").is_file():
+            whole = False
+        if whole:
             episodes.append(row)
+        else:
+            print(f"recover: {episode_id} is incomplete on disk; it will run again", flush=True)
+    keep = {str(row["episode_id"]) for row in episodes}
     if episodes_path.exists():
         _rewrite(episodes_path, episodes)
-    steps = [row for row in _read_lines(steps_path) if row["episode_id"] in seen]
     if steps_path.exists():
-        _rewrite(steps_path, steps)
-    per_episode: dict[str, int] = {}
-    for row in steps:
-        per_episode[row["episode_id"]] = per_episode.get(row["episode_id"], 0) + 1
+        _rewrite(steps_path, [step for step in all_steps if step["episode_id"] in keep])
     if features.is_dir():
         for shard in features.glob("*.npz"):
-            if shard.stem not in seen:
+            if shard.stem not in keep:
                 shard.unlink()
-    for row in episodes:
-        episode_id = str(row["episode_id"])
-        if per_episode.get(episode_id, 0) != int(row["n_steps"]):
-            raise RuntimeError(f"{split_dir}: committed episode {episode_id} lost step rows")
-        shard = features / f"{episode_id}.npz"
-        if int(row["n_steps"]) and not shard.is_file():
-            raise RuntimeError(f"{split_dir}: committed episode {episode_id} has no features")
     return episodes
 
 
