@@ -5,6 +5,9 @@
 # 40 steps). max_steps is scaled linearly (every baseline episode hit the
 # 40-step cap), which is an approximation. day_episodes 60 and max_steps 20
 # project to 2.0025 h with qlora_800 and 2.9798 h with qlora_1500.
+# pool_size is the measured train catalog (3,553 games). day_episodes (60) is the
+# budget knob, not a smaller catalog. max_steps stays 20 here until the warm-start
+# re-measure (scripts/warmstart_gpu.py, run at 40 steps) gives new timings.
 condition: full
 cycles: 6
 model:
@@ -16,7 +19,7 @@ model:
 env:
   kind: alfworld
   split: train
-  pool_size: 600
+  pool_size: 3553
   canary_games: 100
   dev_games: 100
   day_episodes: 60

@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from hunch.agent.prompts import REFLECT_INSTRUCTION, render_prompt
+from hunch.agent.prompts import REFLECT_INSTRUCTION, build_prompt, render_prompt
 from hunch.envs.household import (
     OPENABLE,
     PREP_PLACE,
@@ -377,6 +377,25 @@ def load_model(
     return model, tokenizer
 
 
+def load_adapter_model(
+    name: str, adapter_dir: str, quantize: bool = True, dtype: str = "float16"
+) -> tuple[Any, Any]:
+    """The one inference load path for a saved LoRA adapter.
+
+    `load_model` (NF4, double quant, fp16 compute; embeddings, norms and lm_head stay fp16)
+    plus `PeftModel.from_pretrained`, frozen, `eval()`, KV cache on. No
+    `prepare_model_for_kbit_training`: that step casts every non-4-bit weight to fp32 for
+    training, which is why logits taken inside the training process differ from a reload.
+    The round-trip reference and every evaluation must come through this function.
+    """
+    peft = importlib.import_module("peft")
+    model, tokenizer = load_model(name, quantize=quantize, dtype=dtype)
+    model = peft.PeftModel.from_pretrained(model, adapter_dir, is_trainable=False)
+    model.eval()
+    model.config.use_cache = True
+    return model, tokenizer
+
+
 @dataclass
 class PolicyStats:
     calls: int = 0
@@ -413,7 +432,7 @@ class TransformersPolicy:
         self.model_name = model_name
         # The hashed template shows task, skills and history only, so the starting room is
         # absent at step 0. `scene_in_prompt` appends the current scene after the rendered
-        # template (TEMPLATE and TEMPLATE_HASH stay untouched). On by default for the spike.
+        # template (see `build_prompt`). On by default.
         self.scene_in_prompt = scene_in_prompt
         if model is None or tokenizer is None:
             model, tokenizer = load_model(model_name, quantize=quantize)
@@ -448,10 +467,7 @@ class TransformersPolicy:
         return next(self.model.parameters()).device
 
     def prompt_for(self, ctx: Context) -> str:
-        text = render_prompt(ctx)
-        if self.scene_in_prompt:
-            text += f"Current observation:\n{ctx.world_observation()}\n"
-        return text
+        return build_prompt(ctx, self.scene_in_prompt)
 
     def chat_text(self, prompt: str) -> str:
         messages = [{"role": "user", "content": prompt}]

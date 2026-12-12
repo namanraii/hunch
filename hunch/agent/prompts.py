@@ -12,8 +12,7 @@ Recent history:
 {history}
 Reply with one line of thought and one action in this format:
 Thought: <short reasoning>
-Action: <one command, for example: go to countertop 1 | take apple 1 from countertop 1 |
-open fridge 1 | heat apple 1 with microwave 1 | put apple 1 in/on countertop 1>
+Action: <one command, for example: go to countertop 1>
 """
 
 REFLECT_INSTRUCTION = (
@@ -35,4 +34,17 @@ def render_prompt(ctx: Context) -> str:
         text += f"Plan:\n{ctx.plan}\n"
     if ctx.hint:
         text += ctx.hint + "\n"
+    return text
+
+
+def build_prompt(ctx: Context, scene_in_prompt: bool = True) -> str:
+    """The exact text the policy sends as the user turn.
+
+    The hashed template shows task, skills and history only, so the starting room is absent
+    at step 0. `scene_in_prompt` appends the current scene after the rendered template. The
+    baseline, the warm-start SFT data, and the re-measure all go through this one function.
+    """
+    text = render_prompt(ctx)
+    if scene_in_prompt:
+        text += f"Current observation:\n{ctx.world_observation()}\n"
     return text
