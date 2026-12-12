@@ -1,13 +1,14 @@
-# Research config after the Phase 0 spike (docs/SPIKE.md). Gate G0 is NO-GO
-# on success rate; these numbers only make the projected cycle ≤ 3 h.
-# The transformers backend is still not wired into the cycle.
-# Timing uses the measured 1.5B batch-8 seconds/episode (25.2649521651 s at
-# 40 steps). max_steps is scaled linearly (every baseline episode hit the
-# 40-step cap), which is an approximation. day_episodes 60 and max_steps 20
-# project to 2.0025 h with qlora_800 and 2.9798 h with qlora_1500.
-# pool_size is the measured train catalog (3,553 games). day_episodes (60) is the
-# budget knob, not a smaller catalog. max_steps stays 20 here until the warm-start
-# re-measure (scripts/warmstart_gpu.py, run at 40 steps) gives new timings.
+# Research config after the Phase 0 warm-start (docs/WARMSTART.md).
+# Adapter v0 re-measure on the same 30 games at 40 steps: 5/30 overall,
+# 3 task types at or above 5% (pick_and_place 1/5, cool 1/5, clean 3/5), so the
+# baseline condition of gate G0 passes. The transformers backend is still not
+# wired into the cycle.
+# Timings: measured batch 8, 0.7802 effective s/step, mean 34.27 steps/episode.
+# Worst case (every episode runs all 40 steps): day_episodes 60, max_steps 40
+# projects to 2.3008 h with qlora_800 and 2.4353 h with qlora_1500.
+# At the measured mean it is 1.9930 h / 2.1275 h. The most day episodes that fit
+# in 3 h at 40 steps: 127 (qlora_800), 114 (qlora_1500). day_episodes stays 60.
+# pool_size is the measured train catalog (3,553 games).
 condition: full
 cycles: 6
 model:
@@ -23,7 +24,7 @@ env:
   canary_games: 100
   dev_games: 100
   day_episodes: 60
-  max_steps: 20
+  max_steps: 40
   parallel: 8
   loop_window: 5
 gut:

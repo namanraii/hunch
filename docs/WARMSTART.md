@@ -43,3 +43,24 @@ Known limit: gold plans walk straight to the object, so they show no search and 
 ## 3. Re-measure
 
 Same 30 games (5 per type, seed 0), 40 steps, scene on, sampled at temperature 0.7 like the baseline, batch 8 (the baseline used batch 1, so the sampling draws differ). Gate: at least 5% on 3 or more types. If it fails, the three easiest types (highest success, then the usual ALFWorld order) are measured on 10 games each from the reserve, in the same run. The projection is recomputed from these timings at 40 steps and at the measured mean and median step counts. Configs are not changed by the script.
+
+## T4 result (Kaggle Version #1, commit `ccd9d36`, Tesla T4, 2053 s)
+
+Run: https://www.kaggle.com/code/namanraii23/hunch-phase0-warmstart
+
+| Step | Result |
+|---|---|
+| Prompt | `TEMPLATE_HASH` `95b98f35ae20…`, no pipe in the template, scene on |
+| Extract | 150 trajectories, 858 examples, 25 per type, 0 overlap with eval pools |
+| Round-trip, smoke | fresh B vs fresh A: max abs diff 0.0, top-1 agree 48/48, pass |
+| Adapter v0 SFT | 2 epochs, 216 steps, loss 1.5624 → 0.0059, 593 s, peak 7.13 GB, frozen |
+| Round-trip, v0 | fresh B vs fresh A: max abs diff 0.0, top-1 agree 1.0, pass |
+| Re-measure, 30 games, 40 steps, batch 8 | 5/30 (16.7%); pick_and_place 1/5, cool 1/5, clean 3/5, look 0/5, heat 0/5, two_obj 0/5 |
+| Gate | 3 types at or above 5%: pass. Easy-three fallback not run. |
+| Other rates | parse failures 0.0, piped actions 0.0, noop 0.894 |
+
+The five wins ended in 4 to 6 steps. The other 25 episodes ran all 40 steps.
+
+The in-process training model still differs from the fresh reload (max abs diff about 1.0 on the smoke, top-1 agree 47/48; about 1.6 on v0, top-1 agree 1.0), and undoing the fp32 casts (`fp16_recast`) did not close that gap. So the earlier fp32-cast explanation is not confirmed. Two fresh reloads through the same load path agree exactly, which is the check Naman asked for.
+
+Cycle projection at batch 8: at 40 steps, 2.30 h (QLoRA night on 800 examples) or 2.44 h (1,500); at the measured mean of 34.27 steps, 1.99 h or 2.13 h. `configs/full.yaml` now uses `max_steps: 40`, `day_episodes: 60`, `pool_size: 3553`.
