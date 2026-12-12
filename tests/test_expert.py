@@ -22,10 +22,37 @@ from hunch.agent.expert import (
 from hunch.agent.heuristic import parse_reply
 from hunch.agent.prompts import TEMPLATE, TEMPLATE_HASH, build_prompt, render_prompt
 from hunch.envs.alfworld_env import TASK_TYPES, GameEntry, task_type_from_folder
+from hunch.textutil import sha256_text
 from hunch.types import NOOP_OBSERVATION, Context, Obs, StepResult
 
-NEW_HASH = "95b98f35ae201408f9316fa6361ed8b7652c816f2f4e9ca4d5d5af52bd1bbc38"
+# Phase 1 freeze: the scene line moved inside the hashed template. Probes pin this hash.
+FROZEN_HASH = "d1af3a2c1eb56ae5a75fe0ca02344e936e0e6b08fd63a89dcc2751aaf7b25d88"
+# The template adapter v0 was trained and re-measured on (scene appended outside it).
+V0_HASH = "95b98f35ae201408f9316fa6361ed8b7652c816f2f4e9ca4d5d5af52bd1bbc38"
 OLD_HASH = "9839516e72b183446942a91d0b5e671d57bac7e5e6236d0a2e16a94f88f70f52"
+
+# Verbatim copy of the Phase 0 template and prompt builder (main at 92e7cb1). Do not edit.
+V0_TEMPLATE = """You are an agent in a household text world. Goal: {task}
+Skills you may use:
+{skills_block}
+Recent history:
+{history}
+Reply with one line of thought and one action in this format:
+Thought: <short reasoning>
+Action: <one command, for example: go to countertop 1>
+"""
+
+
+def v0_build_prompt(ctx: Context) -> str:
+    skills = "\n".join(ctx.skills) if ctx.skills else "(none)"
+    text = V0_TEMPLATE.format(task=ctx.task, skills_block=skills, history=ctx.render_history())
+    if ctx.plan:
+        text += f"Plan:\n{ctx.plan}\n"
+    if ctx.hint:
+        text += ctx.hint + "\n"
+    text += f"Current observation:\n{ctx.world_observation()}\n"
+    return text
+
 
 ACTIONS = [
     "go to countertop 1",
@@ -46,8 +73,9 @@ def test_template_shows_one_command_and_hash_is_pinned() -> None:
     action_lines = [line for line in TEMPLATE.splitlines() if line.startswith("Action:")]
     assert action_lines == ["Action: <one command, for example: go to countertop 1>"]
     assert " | " not in TEMPLATE
-    assert TEMPLATE_HASH == NEW_HASH
-    assert TEMPLATE_HASH != OLD_HASH
+    assert TEMPLATE_HASH == FROZEN_HASH
+    assert TEMPLATE_HASH not in {V0_HASH, OLD_HASH}
+    assert sha256_text(V0_TEMPLATE) == V0_HASH  # the copy below is the one v0 saw
 
 
 def _ctx() -> Context:
@@ -60,14 +88,45 @@ def _ctx() -> Context:
     )
 
 
-def test_build_prompt_appends_scene_only_when_on() -> None:
+def test_scene_is_inside_the_template_and_cannot_be_turned_off() -> None:
     ctx = _ctx()
-    assert build_prompt(ctx, False) == render_prompt(ctx)
-    on = build_prompt(ctx, True)
-    assert on.startswith(render_prompt(ctx))
-    assert on.endswith("Current observation:\nYou are in the middle of a room.\n")
+    assert build_prompt(ctx) == render_prompt(ctx)
+    assert render_prompt(ctx).endswith("Current observation:\nYou are in the middle of a room.\n")
     ctx.append("dance", NOOP_OBSERVATION)
-    assert build_prompt(ctx).endswith("You are in the middle of a room.\n")
+    assert render_prompt(ctx).endswith("You are in the middle of a room.\n")
+    with pytest.raises(ValueError):
+        build_prompt(ctx, False)
+
+
+def _contexts() -> list[Context]:
+    base = _ctx()
+    noop = _ctx()
+    noop.append("dance", NOOP_OBSERVATION)
+    moved = _ctx()
+    moved.append("go to countertop 1", "You arrive at countertop 1. You see a {brace} 1.")
+    moved.append("dance", NOOP_OBSERVATION)
+    long = _ctx()
+    for index in range(12):  # past the 8-step window
+        long.append(f"go to cabinet {index}", f"You arrive at cabinet {index}.")
+    skilled = _ctx()
+    skilled.skills = ["Check the fridge first.", "Heat with microwave 1."]
+    planned = _ctx()
+    planned.plan = "Find the apple. Heat it."
+    hinted = _ctx()
+    hinted.hint = "Note: at this point the action dance did not work. Try something different."
+    both = _ctx()
+    both.plan, both.hint = "p", "h"
+    empty_task = Context(task="", task_type="", window=8, observation="", initial_observation="")
+    return [base, noop, moved, long, skilled, planned, hinted, both, empty_task]
+
+
+@pytest.mark.parametrize("index", range(9))
+def test_render_prompt_is_byte_identical_to_the_v0_build_prompt(index: int) -> None:
+    ctx = _contexts()[index]
+    expected = v0_build_prompt(ctx)
+    assert render_prompt(ctx) == expected
+    assert render_prompt(ctx).encode("utf-8") == expected.encode("utf-8")
+    assert build_prompt(ctx, True) == expected
 
 
 @pytest.mark.parametrize("action", ACTIONS)

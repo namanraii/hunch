@@ -1,4 +1,10 @@
-"""The prompt template is hashed. Probes are valid only for that hash."""
+"""The prompt template is hashed. Probes are valid only for that hash.
+
+The current scene is part of the hashed template (frozen for Phase 1, before any probe is
+fit). The rendered text is byte-for-byte what adapter v0 saw: the Phase 0 code appended
+`Current observation:` after the template, plan and hint, and the template now carries that
+line at the same place, after an `{extras}` slot that holds the plan and hint.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +19,8 @@ Recent history:
 Reply with one line of thought and one action in this format:
 Thought: <short reasoning>
 Action: <one command, for example: go to countertop 1>
+{extras}Current observation:
+{observation}
 """
 
 REFLECT_INSTRUCTION = (
@@ -28,23 +36,28 @@ TEMPLATE_HASH = sha256_text(TEMPLATE)
 
 
 def render_prompt(ctx: Context) -> str:
+    """The exact text the policy sends as the user turn. The scene is always in it."""
     skills = "\n".join(ctx.skills) if ctx.skills else "(none)"
-    text = TEMPLATE.format(task=ctx.task, skills_block=skills, history=ctx.render_history())
+    extras = ""
     if ctx.plan:
-        text += f"Plan:\n{ctx.plan}\n"
+        extras += f"Plan:\n{ctx.plan}\n"
     if ctx.hint:
-        text += ctx.hint + "\n"
-    return text
+        extras += ctx.hint + "\n"
+    return TEMPLATE.format(
+        task=ctx.task,
+        skills_block=skills,
+        history=ctx.render_history(),
+        extras=extras,
+        observation=ctx.world_observation(),
+    )
 
 
 def build_prompt(ctx: Context, scene_in_prompt: bool = True) -> str:
-    """The exact text the policy sends as the user turn.
+    """Kept for the Phase 0 callers. Same text as `render_prompt`.
 
-    The hashed template shows task, skills and history only, so the starting room is absent
-    at step 0. `scene_in_prompt` appends the current scene after the rendered template. The
-    baseline, the warm-start SFT data, and the re-measure all go through this one function.
+    The scene used to be appended outside the hashed template; it is now inside it, so a
+    prompt without the scene no longer exists.
     """
-    text = render_prompt(ctx)
-    if scene_in_prompt:
-        text += f"Current observation:\n{ctx.world_observation()}\n"
-    return text
+    if not scene_in_prompt:
+        raise ValueError("the current scene is part of the hashed template; it cannot be off")
+    return render_prompt(ctx)
